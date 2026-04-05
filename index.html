@@ -1,0 +1,2538 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>SLOT MACHINE LV - Rogue-like Edition</title>
+<style>
+:root {
+  --status-font-size: 11px;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; user-select:none; }
+body {
+  background:#000; min-height:100vh;
+  display:flex; justify-content:center; align-items:center;
+  font-family:'Courier New',monospace; overflow:hidden;
+}
+.screen { display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+  background:#000; justify-content:center; align-items:center; }
+.screen.active { display:flex; }
+
+.title-logo { font-size:60px; font-weight:bold; color:#ffd700;
+  text-shadow:0 0 20px #ffd700; margin-bottom:40px; letter-spacing:8px; text-align:center; }
+.btn { background:transparent; border:2px solid #ffd700; color:#ffd700;
+  font-size:20px; padding:12px 32px; margin:10px; cursor:pointer;
+  font-family:monospace; transition:all 0.2s; }
+.btn:hover { background:#ffd700; color:#000; box-shadow:0 0 20px #ffd700; }
+.slot-wrapper { position:relative; display:flex; justify-content:center; align-items:center; }
+.slot-container { position:relative; width:884px; height:713px; }
+canvas { position:absolute; top:0; left:0; display:block; }
+.number-container { position:absolute; top:0; left:0; width:100%; height:100%;
+  pointer-events:none; z-index:60; }
+.number-digit { position:absolute; display:inline-block; text-align:center; }
+.status-panel { position:fixed; right:20px; top:20px;
+  background:rgba(0,0,0,0.85); border:1px solid #ffd700;
+  padding:12px; font-size:var(--status-font-size); color:#ccc; font-family:monospace;
+  white-space:pre; z-index:100; pointer-events:none; }
+.message-overlay { position:fixed; top:50%; left:50%;
+  transform:translate(-50%, calc(-50% + 200px));
+  font-size:42px; font-weight:bold; color:#ffd700;
+  text-shadow:0 0 20px #ff8800; white-space:nowrap;
+  z-index:200; pointer-events:none; opacity:0; transition:opacity 0.15s; }
+.message-overlay.show { opacity:1; }
+.bonus-gauge { position:fixed; top:80px; left:50%; transform:translateX(-50%);
+  text-align:center; z-index:100; display:none; }
+.bonus-gauge.visible { display:block; }
+.bonus-gauge .label { font-size:18px; font-weight:bold; margin-bottom:5px; }
+.bonus-gauge .label.bonus { color:#44ff88; text-shadow:0 0 8px #44ff88; }
+.bonus-gauge .label.freeze-lbl { color:#cc44ff; text-shadow:0 0 8px #cc44ff; }
+.bonus-gauge .track { width:400px; height:16px; background:rgba(0,0,0,0.6);
+  border-radius:8px; overflow:hidden; }
+.bonus-gauge .fill { height:100%; width:0%; transition:width 0.2s; }
+.bonus-gauge .fill.bonus { background:#44ff88; box-shadow:0 0 10px #44ff88; }
+.bonus-gauge .fill.freeze-fill { background:#cc44ff; box-shadow:0 0 10px #cc44ff; }
+.bonus-gauge .value { font-size:14px; margin-top:5px; color:#ccc; font-weight:bold; }
+.control-panel {
+  position:fixed; bottom:20px; right:20px;
+  background:rgba(0,0,0,0.8); border:1px solid #ff6b00;
+  padding:10px 15px;
+  text-align:center;
+  z-index:100;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+  width:auto;
+  min-width:120px;
+  max-width:160px;
+}
+.bet-control {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  width:100%;
+}
+.bet-btn {
+  background:transparent; border:1px solid #ff6b00; color:#ff6b00;
+  font-size:18px;
+  width:32px;
+  height:32px;
+  cursor:pointer;
+  font-weight:bold;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.bet-value {
+  font-size:20px;
+  font-weight:bold;
+  color:#ff6b00;
+  min-width:45px;
+  text-align:center;
+}
+.spin-btn {
+  background:transparent; border:2px solid #ffd700; color:#ffd700;
+  font-size:16px;
+  font-weight:bold;
+  padding:6px 16px;
+  cursor:pointer;
+  width:100%;
+}
+.spin-btn:disabled, .bet-btn:disabled { opacity:0.3; cursor:not-allowed; }
+.quit-btn, .save-btn {
+  background:transparent;
+  font-size:12px;
+  padding:4px 12px;
+  cursor:pointer;
+  width:100%;
+}
+.quit-btn { border:2px solid #ff2244; color:#ff2244; }
+.save-btn { border:2px solid #44ff88; color:#44ff88; }
+.save-btn:hover { background:#44ff88; color:#000; }
+.quit-btn:hover { background:#ff2244; color:#000; }
+.state-badge { position:fixed; top:20px; left:20px;
+  background:rgba(0,0,0,0.8); border:1px solid #00d4ff;
+  color:#00d4ff; padding:6px 16px; font-size:14px; font-weight:bold; z-index:100; }
+.state-badge.chance { border-color:#ff4444; color:#ff4444; animation:pulse 0.8s infinite; }
+.state-badge.bonus  { border-color:#44ff88; color:#44ff88; animation:pulse 0.6s infinite; }
+.state-badge.freeze { border-color:#cc44ff; color:#cc44ff; animation:pulse 0.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+.ranking-container { text-align:center; }
+.ranking-tabs { display:flex; gap:20px; justify-content:center; margin-bottom:20px; }
+.ranking-tab { background:transparent; border:2px solid #ffd700; color:#ffd700;
+  font-size:16px; padding:8px 20px; cursor:pointer; font-family:monospace;
+  transition:all 0.2s; border-radius:8px; }
+.ranking-tab.active { background:#ffd700; color:#000; }
+.ranking-tab:hover:not(.active) { background:rgba(255,215,0,0.3); }
+.ranking-list { width:500px; max-height:400px; overflow-y:auto; margin:20px 0; }
+.ranking-item { display:flex; justify-content:space-between;
+  padding:8px 16px; border-bottom:1px solid #333; color:#ccc; }
+.ranking-item .rank { font-weight:bold; color:#ffd700; }
+.ranking-item .score { color:#ffd700; }
+#effect-chance-red, #effect-chance-yellow, #effect-bonus-green,
+#effect-freeze1, #effect-freeze2, #effect-freeze3, #effect-freeze4 {
+  position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:947px; height:776px; pointer-events:none; z-index:150;
+  display:none; opacity:0; background-size:cover; background-position:center;
+  transition:opacity 0.4s ease;
+}
+#effect-chance-red    { background-image:url('img/slotlv/effect_red.png'); }
+#effect-chance-yellow { background-image:url('img/slotlv/effect_yellow.png'); }
+#effect-bonus-green   { background-image:url('img/slotlv/effect_green.png'); }
+#effect-freeze1 { background-image:url('img/slotlv/effect_freeze1.png'); }
+#effect-freeze2 { background-image:url('img/slotlv/effect_freeze2.png'); }
+#effect-freeze3 { background-image:url('img/slotlv/effect_freeze3.png'); }
+#effect-freeze4 { background-image:url('img/slotlv/effect_freeze4.png'); }
+#freeze-dark, #freeze-glass, #freeze-bg2 {
+  position:fixed; inset:0; pointer-events:none; display:none; opacity:0;
+  transition:opacity 0.3s ease;
+}
+#freeze-dark { background:#000; z-index:160; }
+#freeze-glass { background:url('img/slotlv/glass_bg.png') center/cover; z-index:161; }
+#freeze-bg2 { background:url('img/slotlv/freeze_bg2.png') center/cover; z-index:162; }
+#loading-screen { position:fixed; inset:0; background:#000; z-index:9999;
+  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:20px; }
+#loading-screen .load-title { font-size:40px; font-weight:bold; color:#ffd700; letter-spacing:6px;
+  text-shadow:0 0 20px #ffd700; }
+#loading-screen .load-bar-wrap { width:320px; height:10px; background:#1a1a1a;
+  border-radius:5px; overflow:hidden; border:1px solid #333; }
+#loading-screen .load-bar { height:100%; width:0%; background:#ffd700;
+  transition:width 0.15s ease; border-radius:5px; }
+#loading-screen .load-text { font-size:13px; color:#666; }
+.volume-control { position:fixed; bottom:250px; right:20px;
+  background:rgba(0,0,0,0.7); border:1px solid #ffd700;
+  padding:8px 12px; border-radius:20px; display:flex;
+  align-items:center; gap:10px; z-index:100;
+  cursor:pointer; transition:all 0.2s; }
+.volume-control:hover { background:rgba(255,215,0,0.3); }
+.volume-control label { color:#ffd700; font-size:12px; cursor:pointer; }
+.volume-control input { width:100px; cursor:pointer; background:#333; }
+.volume-value { color:#ffd700; font-size:11px; min-width:35px; text-align:center; }
+.font-control { position:fixed; bottom:300px; right:20px;
+  background:rgba(0,0,0,0.7); border:1px solid #ffd700;
+  padding:8px 12px; border-radius:20px; display:flex;
+  align-items:center; gap:10px; z-index:100; }
+.font-control label { color:#ffd700; font-size:12px; }
+.font-control button { background:#333; border:1px solid #ffd700;
+  color:#ffd700; width:24px; height:24px; cursor:pointer;
+  border-radius:4px; font-weight:bold; }
+.font-control button:hover { background:#ffd700; color:#000; }
+.font-size-status { color:#ffd700; font-size:11px; min-width:45px; text-align:center; }
+
+/* Rogue-like UI */
+.rogue-panel { position:fixed; left:20px; top:50%; transform:translateY(-50%);
+  width:280px; background:rgba(0,0,0,0.9); border:2px solid #ff6b00;
+  border-radius:12px; padding:15px; z-index:101; display:none; }
+.rogue-panel.visible { display:block; }
+.rogue-header { color:#ffd700; font-size:14px; margin-bottom:10px;
+  border-bottom:1px solid #ff6b00; padding-bottom:5px; }
+.rogue-spins { color:#ff6b00; font-size:14px; font-weight:bold; margin-bottom:10px; }
+.rogue-choices { display:flex; flex-direction:column; gap:10px; }
+.rogue-choice { border:1px solid #ffd700; border-radius:8px; padding:10px;
+  background:rgba(0,0,0,0.7); cursor:pointer; transition:all 0.2s; }
+.rogue-choice:hover { background:rgba(255,215,0,0.2); border-color:#ff6b00; }
+.rogue-choice .title { color:#ffd700; font-size:13px; font-weight:bold; }
+.rogue-choice .desc { color:#ccc; font-size:11px; margin-top:4px; }
+.rogue-choice .cost { color:#ff6b00; font-size:11px; margin-top:4px; }
+.rogue-skip { border:1px solid #ff2244; border-radius:8px; padding:8px;
+  background:rgba(0,0,0,0.7); cursor:pointer; transition:all 0.2s;
+  text-align:center; margin-top:10px; }
+.rogue-skip:hover { background:rgba(255,34,68,0.3); border-color:#ffd700; }
+.rogue-skip .title { color:#ff2244; font-size:12px; font-weight:bold; }
+.mode-select { display:flex; gap:20px; justify-content:center; margin-top:30px; }
+.mode-btn { background:transparent; border:2px solid #ffd700; color:#ffd700;
+  font-size:18px; padding:10px 30px; cursor:pointer; font-family:monospace;
+  transition:all 0.2s; border-radius:8px; }
+.mode-btn:hover { background:#ffd700; color:#000; }
+.rogue-info { position:fixed; left:20px; top:20px;
+  background:rgba(0,0,0,0.8); border:1px solid #ff6b00;
+  padding:8px 15px; border-radius:8px; z-index:100; display:none; }
+.rogue-info.visible { display:block; }
+.rogue-info .spins-left { color:#ff6b00; font-size:14px; font-weight:bold; }
+.rogue-info .next-choice { color:#ffd700; font-size:11px; margin-top:4px; }
+
+/* 装備スロットUI */
+.equipment-panel { position:fixed; left:20px; bottom:20px;
+  background:rgba(0,0,0,0.85); border:1px solid #ff6b00;
+  border-radius:8px; padding:8px 12px; z-index:100; display:flex;
+  gap:15px; align-items:center; }
+.equipment-slot { display:inline-flex; flex-direction:column; align-items:center;
+  border:2px solid #ffd700; border-radius:8px; padding:5px 10px;
+  background:rgba(0,0,0,0.6); cursor:pointer; position:relative; }
+.equipment-slot.empty { border-color:#666; opacity:0.6; }
+.equipment-icon { font-size:24px; }
+.equipment-tooltip { position:absolute; bottom:100%; left:50%; transform:translateX(-50%);
+  background:rgba(0,0,0,0.95); border:1px solid #ffd700; border-radius:6px;
+  padding:8px 12px; font-size:11px; color:#ffd700; white-space:nowrap;
+  pointer-events:none; z-index:200; display:none; margin-bottom:8px; }
+.equipment-slot:hover .equipment-tooltip { display:block; }
+.equipment-slot .remove-btn { position:absolute; top:-8px; right:-8px;
+  width:16px; height:16px; background:#ff2244; color:#fff;
+  border-radius:50%; font-size:10px; text-align:center; line-height:16px;
+  cursor:pointer; display:none; }
+.equipment-slot:hover .remove-btn { display:block; }
+.equipment-label { font-size:9px; color:#aaa; margin-top:2px; }
+</style>
+</head>
+<body>
+
+<div id="loading-screen">
+  <div class="load-title">SLOT MACHINE LV</div>
+  <div class="load-bar-wrap"><div id="load-bar" class="load-bar"></div></div>
+  <div id="load-text" class="load-text">Loading...</div>
+</div>
+
+<div id="title-screen" class="screen">
+  <div style="text-align:center">
+    <div class="title-logo">SLOT MACHINE LV</div>
+    <div class="mode-select">
+      <button class="mode-btn" onclick="startEndlessMode()">ENDLESS PLAY</button>
+      <button class="mode-btn" onclick="startRogueMode()">ROGUE-LIKE PLAY</button>
+    </div>
+    <div style="margin-top:30px">
+      <button class="btn" onclick="showRanking()">RANKING</button>
+    </div>
+  </div>
+</div>
+
+<div id="game-screen" class="screen">
+  <div id="state-badge" class="state-badge">NORMAL</div>
+  <div id="rogue-info" class="rogue-info">
+    <div class="spins-left" id="rogue-spins-left">Spins: 500</div>
+    <div class="next-choice" id="rogue-next-choice">Next choice: 30 spins</div>
+  </div>
+  <div id="bonus-gauge" class="bonus-gauge">
+    <div id="bonus-label" class="label bonus">BIG BONUS</div>
+    <div class="track"><div id="bonus-fill" class="fill bonus"></div></div>
+    <div id="bonus-value" class="value">0 / 0</div>
+  </div>
+  <div id="rogue-panel" class="rogue-panel">
+    <div class="rogue-header">⚡ UPGRADE SELECTION ⚡</div>
+    <div class="rogue-spins" id="rogue-choice-counter">Next upgrade in: -- spins</div>
+    <div id="rogue-choices" class="rogue-choices"></div>
+  </div>
+  <div id="effect-chance-red"></div>
+  <div id="effect-chance-yellow"></div>
+  <div id="effect-bonus-green"></div>
+  <div id="effect-freeze1"></div>
+  <div id="effect-freeze2"></div>
+  <div id="effect-freeze3"></div>
+  <div id="effect-freeze4"></div>
+  <div id="freeze-dark"></div>
+  <div id="freeze-glass"></div>
+  <div id="freeze-bg2"></div>
+  <div class="slot-wrapper">
+    <div id="slot-container" class="slot-container">
+      <canvas id="bg-canvas"          width="884" height="713"></canvas>
+      <canvas id="reel-left-canvas"   width="137" height="411" style="left:222px;top:91px;"></canvas>
+      <canvas id="reel-center-canvas" width="137" height="411" style="left:375px;top:91px;"></canvas>
+      <canvas id="reel-right-canvas"  width="137" height="411" style="left:528px;top:91px;"></canvas>
+      <canvas id="main-canvas"        width="884" height="713"></canvas>
+      <div id="number-container" class="number-container"></div>
+    </div>
+  </div>
+  <div class="status-panel" id="status-panel"></div>
+  <div class="message-overlay" id="message-overlay"></div>
+  <div class="control-panel">
+    <div class="bet-control">
+      <button class="bet-btn" id="bet-down" onclick="changeBet(-1)">−</button>
+      <span class="bet-value" id="bet-value">10</span>
+      <button class="bet-btn" id="bet-up" onclick="changeBet(1)">＋</button>
+    </div>
+    <button class="spin-btn" id="spin-btn" onclick="doSpin()">SPIN</button>
+    <button class="quit-btn" onclick="exitGame()">QUIT</button>
+    <button class="save-btn" onclick="manualSave()">💾 SAVE</button>
+  </div>
+  <div class="volume-control" id="volume-control">
+    <label>🔊</label>
+    <input type="range" id="volume-slider" min="0" max="100" value="50">
+    <span id="volume-value" class="volume-value">50%</span>
+  </div>
+  <div class="font-control">
+    <label>TextSize</label>
+    <button id="font-down">−</button>
+    <span id="font-size-value" class="font-size-status">11px</span>
+    <button id="font-up">＋</button>
+  </div>
+  <div id="equipment-panel" class="equipment-panel">
+    <div id="equipment-slot-0" class="equipment-slot empty" data-slot="0">
+      <div class="equipment-icon">⬜</div>
+      <div class="equipment-tooltip">空きスロット<br>装備を購入すると装着できます</div>
+      <div class="remove-btn">✕</div>
+      <div class="equipment-label">スロット1</div>
+    </div>
+    <div id="equipment-slot-1" class="equipment-slot empty" data-slot="1">
+      <div class="equipment-icon">⬜</div>
+      <div class="equipment-tooltip">空きスロット<br>装備を購入すると装着できます</div>
+      <div class="remove-btn">✕</div>
+      <div class="equipment-label">スロット2</div>
+    </div>
+    <div id="equipment-slot-2" class="equipment-slot empty" data-slot="2">
+      <div class="equipment-icon">⬜</div>
+      <div class="equipment-tooltip">空きスロット<br>装備を購入すると装着できます</div>
+      <div class="remove-btn">✕</div>
+      <div class="equipment-label">スロット3</div>
+    </div>
+  </div>
+</div>
+
+<div id="gameover-screen" class="screen">
+  <div style="text-align:center;color:#ccc">
+    <div id="go-title" style="font-size:48px;color:#ffd700;margin-bottom:20px">GAME OVER</div>
+    <div style="font-size:32px;color:#ffd700;margin-bottom:16px" id="final-score">0</div>
+    <div style="line-height:2;margin-bottom:24px">
+      <div>Total Spins: <span id="r-spins" style="color:#fff">0</span></div>
+      <div>BIG: <span id="r-big" style="color:#fff">0</span> / REG: <span id="r-reg" style="color:#fff">0</span></div>
+    </div>
+    <button class="btn" onclick="startEndlessMode()">ENDLESS PLAY</button>
+    <button class="btn" onclick="startRogueMode()">ROGUE-LIKE PLAY</button>
+    <button class="btn" onclick="showRanking()">RANKING</button>
+    <button class="btn" onclick="showTitle()">TITLE</button>
+  </div>
+</div>
+
+<div id="ranking-screen" class="screen">
+  <div class="ranking-container">
+    <div style="font-size:32px;color:#ffd700;margin-bottom:20px">RANKING</div>
+    <div class="ranking-tabs">
+      <button class="ranking-tab active" id="tab-normal" onclick="showRankingList('endless')">ENDLESS</button>
+      <button class="ranking-tab" id="tab-rogue" onclick="showRankingList('rogue')">ROGUE</button>
+    </div>
+    <div id="ranking-list" class="ranking-list"></div>
+    <button class="btn" onclick="backToPrev()">BACK</button>
+    <button class="btn" style="border-color:#ff2244;color:#ff2244" onclick="clearRanking()">CLEAR</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ============================================================
+// 定数
+// ============================================================
+const SYMBOL_COUNT  = 21;
+const SYMBOL_HEIGHT = 137;
+const REEL_WIN_H    = 411;
+const REEL_FULL_H   = SYMBOL_HEIGHT * SYMBOL_COUNT;
+
+const FREEZE_SLIDE_SPEED = 5;
+const REEL_STOP_DELAY = 100;
+const SPIN_READY_DELAY = 100;
+
+const REEL_LAYOUTS = {
+  left:   [0,4,2,1,3,2,4,1,2,5,3,4,2,1,2,1,2,4,1,2,1],
+  center: [0,1,0,4,1,5,2,3,1,2,1,2,4,3,2,4,2,1,2,1,4],
+  right:  [0,1,2,1,2,1,4,3,1,5,1,2,3,1,2,4,1,2,1,2,5]
+};
+const FLAG_TO_SYMBOL = {BIG:0,REG:5,CHANCE:3,CHERRY:4,BELL:2,REPLAY:1,FREEZE_BAR:5};
+const LINE_OFFSETS   = [[0,0,0],[1,1,1],[2,2,2],[0,1,2],[2,1,0]];
+const LINE_NAMES     = ['TOP','MIDDLE','BOTTOM','CROSS_DOWN','CROSS_UP'];
+
+// 装備アイテム定義
+const EQUIPMENT_TYPES = [
+  { name: 'Bell Ring', icon: '🔔', effectType: 'bell_prob', baseMin: 50, baseMax: 100, desc: 'BELL確率 +X/10000' },
+  { name: 'Cherry Ring', icon: '🍒', effectType: 'cherry_prob', baseMin: 60, baseMax: 120, desc: 'CHERRY確率 +X/10000' },
+  { name: 'Replay Ring', icon: '🔄', effectType: 'replay_prob', baseMin: 100, baseMax: 150, desc: 'REPLAY確率 +X/10000' },
+  { name: 'Chance Ring', icon: '⭐', effectType: 'chance_prob', baseMin: 50, baseMax: 100, desc: 'CHANCE確率 +X/10000' },
+  { name: 'Freeze Ring', icon: '❄️', effectType: 'freeze_num', baseMin: 5, baseMax: 10, desc: 'FREEZE分子 +X' },
+  { name: 'Gold Ring', icon: '💰', effectType: 'credit_gain', baseMin: 10, baseMax: 20, desc: '獲得クレジット +X%' }
+];
+
+// 装備スロット（最大3つ）- 永続保存
+let equipmentSlots = [null, null, null];
+
+// 動的な設定値（ゲーム中に累積される値）
+let dynamicProbs = {
+  NORMAL:[
+    {name:'BIG',weight:0},
+    {name:'REG',weight:0},
+    {name:'CHANCE',weight:80},
+    {name:'CHERRY',weight:300},
+    {name:'BELL',weight:1000},
+    {name:'REPLAY',weight:1100},
+    {name:'NONE',weight:0}
+  ],
+  CHANCE:[
+    {name:'BIG',weight:1000},
+    {name:'REG',weight:9000}
+  ],
+  BONUS: [
+    {name:'CHERRY',weight:3000},
+    {name:'BELL',weight:7000}
+  ],
+  FREEZE:[
+    {name:'CHERRY',weight:8000},
+    {name:'BELL',weight:2000}
+  ]
+};
+
+let dynamicPayBell = 3;
+let dynamicPayCherry = 5;
+let dynamicBonusTarget = {BIG:100, REG:50, FREEZE:500};
+let dynamicChainProb = 10;
+let dynamicFreezeNumerator = 1;
+let dynamicFreezeDenom = 8192;
+let dynamicMaxBet = 100;
+let dynamicCreditGainPercent = 100;
+
+// 数字表示位置
+const NUMBER_POSITIONS = {
+  totalSpins:   {x:101, y:83},
+  currentSpins: {x:101, y:158},
+  bigCount:     {x:101, y:233},
+  regCount:     {x:101, y:308},
+  credit:       {x:323, y:596},
+  payout:       {x:566, y:596},
+  betAmount:    {x:443, y:653}
+};
+
+// リールごとのシンボル位置
+const REEL_POSITIONS = {
+  left:   {x:222, y:91},
+  center: {x:375, y:91},
+  right:  {x:528, y:91}
+};
+
+// 音量設定
+let masterVolume = 0.5;
+
+// ゲームモード
+let gameMode = 'endless';
+let rogueSpinsLeft = 500;
+let rogueNextChoice = 30;
+let currentChoices = [];
+let choicesAvailable = false;
+let spinBlocked = false;
+let reelStopBlocked = false;
+let equipmentPurchasedThisSession = false;
+
+// 点滅演出用
+let flashTimeout = null;
+
+// ベース値（リセット用）
+const BASE_PAY_BELL = 3;
+const BASE_PAY_CHERRY = 5;
+const BASE_BONUS_TARGET = {BIG:100, REG:50, FREEZE:500};
+const BASE_CHAIN_PROB = 10;
+const BASE_FREEZE_NUMERATOR = 1;
+const BASE_MAX_BET = 100;
+
+// 累積アップグレード値（選択肢で購入したもの）
+let cumulativeUpgrades = {
+  bellProbBonus: 0,
+  cherryProbBonus: 0,
+  replayProbBonus: 0,
+  chanceProbBonus: 0,
+  freezeNumBonus: 0,
+  payBellBonus: 0,
+  payCherryBonus: 0,
+  bonusTargetBigBonus: 0,
+  bonusTargetRegBonus: 0,
+  bonusTargetFreezeBonus: 0,
+  chainProbBonus: 0,
+  maxBetBonus: 0
+};
+
+// ============================================================
+// 画像管理
+// ============================================================
+const images       = {};
+const digitImages  = {};
+const _imgPromises = [];
+
+function _loadImg(key, src, store) {
+  const img = new Image();
+  const p = new Promise(resolve => {
+    img.onload  = () => resolve(true);
+    img.onerror = () => resolve(false);
+  });
+  img.src = src;
+  store[key] = img;
+  _imgPromises.push(p);
+}
+
+_loadImg('bg',         'img/slotlv/slot_bg.png',     images);
+_loadImg('main',       'img/slotlv/slot_main.png',   images);
+_loadImg('reelLeft',   'img/slotlv/reel_left.png',   images);
+_loadImg('reelCenter', 'img/slotlv/reel_middle.png', images);
+_loadImg('reelRight',  'img/slotlv/reel_right.png',  images);
+for (let i = 0; i <= 9; i++) _loadImg(i, `img/slotlv/${i}.png`, digitImages);
+
+// ============================================================
+// 確率バランス調整関数
+// ============================================================
+function adjustProbabilities() {
+  const normal = dynamicProbs.NORMAL;
+  const bell = normal.find(e => e.name === 'BELL');
+  const cherry = normal.find(e => e.name === 'CHERRY');
+  const replay = normal.find(e => e.name === 'REPLAY');
+  const none = normal.find(e => e.name === 'NONE');
+
+  let total = bell.weight + cherry.weight + replay.weight;
+
+  if (total <= 10000) {
+    none.weight = 10000 - total;
+    return;
+  }
+
+  let excess = total - 10000;
+
+  if (none.weight > 0) {
+    const reduceFromNone = Math.min(none.weight, excess);
+    none.weight -= reduceFromNone;
+    excess -= reduceFromNone;
+  }
+
+  if (excess <= 0) return;
+
+  const items = [
+    { item: bell, name: 'BELL' },
+    { item: cherry, name: 'CHERRY' },
+    { item: replay, name: 'REPLAY' }
+  ];
+
+  items.sort((a, b) => b.item.weight - a.item.weight);
+
+  for (const { item } of items) {
+    if (excess <= 0) break;
+    const reduce = Math.min(item.weight, excess);
+    item.weight -= reduce;
+    excess -= reduce;
+  }
+
+  total = bell.weight + cherry.weight + replay.weight;
+  none.weight = Math.max(0, 10000 - total);
+}
+
+// ============================================================
+// 累積アップグレードの保存と読み込み
+// ============================================================
+function saveCumulativeUpgrades() {
+  localStorage.setItem('slotLV_cumulativeUpgrades', JSON.stringify(cumulativeUpgrades));
+}
+
+function loadCumulativeUpgrades() {
+  const saved = localStorage.getItem('slotLV_cumulativeUpgrades');
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      cumulativeUpgrades = { ...cumulativeUpgrades, ...parsed };
+    } catch(e) {}
+  }
+}
+
+function resetCumulativeUpgrades() {
+  cumulativeUpgrades = {
+    bellProbBonus: 0,
+    cherryProbBonus: 0,
+    replayProbBonus: 0,
+    chanceProbBonus: 0,
+    freezeNumBonus: 0,
+    payBellBonus: 0,
+    payCherryBonus: 0,
+    bonusTargetBigBonus: 0,
+    bonusTargetRegBonus: 0,
+    bonusTargetFreezeBonus: 0,
+    chainProbBonus: 0,
+    maxBetBonus: 0
+  };
+  saveCumulativeUpgrades();
+}
+
+// ============================================================
+// 動的値の更新（累積アップグレード + 装備効果）
+// ============================================================
+function updateDynamicValues() {
+  let equipBellBonus = 0;
+  let equipCherryBonus = 0;
+  let equipReplayBonus = 0;
+  let equipChanceBonus = 0;
+  let equipFreezeBonus = 0;
+  let equipCreditGain = 0;
+
+  for (const slot of equipmentSlots) {
+    if (!slot) continue;
+    switch (slot.effectType) {
+      case 'bell_prob': equipBellBonus += slot.value; break;
+      case 'cherry_prob': equipCherryBonus += slot.value; break;
+      case 'replay_prob': equipReplayBonus += slot.value; break;
+      case 'chance_prob': equipChanceBonus += slot.value; break;
+      case 'freeze_num': equipFreezeBonus += slot.value; break;
+      case 'credit_gain': equipCreditGain += slot.value; break;
+    }
+  }
+
+  const maxProb = 8000;
+  dynamicProbs.NORMAL.find(e => e.name === 'BELL').weight = Math.min(maxProb, 1000 + cumulativeUpgrades.bellProbBonus + equipBellBonus);
+  dynamicProbs.NORMAL.find(e => e.name === 'CHERRY').weight = Math.min(maxProb, 300 + cumulativeUpgrades.cherryProbBonus + equipCherryBonus);
+  dynamicProbs.NORMAL.find(e => e.name === 'REPLAY').weight = Math.min(maxProb, 1100 + cumulativeUpgrades.replayProbBonus + equipReplayBonus);
+  dynamicProbs.NORMAL.find(e => e.name === 'CHANCE').weight = Math.min(1500, 80 + cumulativeUpgrades.chanceProbBonus + equipChanceBonus);
+
+  adjustProbabilities();
+
+  dynamicPayBell = BASE_PAY_BELL + cumulativeUpgrades.payBellBonus;
+  dynamicPayCherry = BASE_PAY_CHERRY + cumulativeUpgrades.payCherryBonus;
+  dynamicBonusTarget = {
+    BIG: BASE_BONUS_TARGET.BIG + cumulativeUpgrades.bonusTargetBigBonus,
+    REG: BASE_BONUS_TARGET.REG + cumulativeUpgrades.bonusTargetRegBonus,
+    FREEZE: BASE_BONUS_TARGET.FREEZE + cumulativeUpgrades.bonusTargetFreezeBonus
+  };
+  dynamicChainProb = Math.min(80, BASE_CHAIN_PROB + cumulativeUpgrades.chainProbBonus);
+  dynamicFreezeNumerator = Math.min(dynamicFreezeDenom - 1, BASE_FREEZE_NUMERATOR + cumulativeUpgrades.freezeNumBonus + equipFreezeBonus);
+  dynamicMaxBet = BASE_MAX_BET + cumulativeUpgrades.maxBetBonus;
+  dynamicCreditGainPercent = 100 + equipCreditGain;
+}
+
+// ============================================================
+// 装備システム
+// ============================================================
+function saveEquipmentToLocalStorage() {
+  localStorage.setItem('slotLV_equipment', JSON.stringify(equipmentSlots));
+}
+
+function loadEquipmentFromLocalStorage() {
+  const saved = localStorage.getItem('slotLV_equipment');
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length === 3) {
+        equipmentSlots = parsed;
+      }
+    } catch(e) {}
+  }
+}
+
+function getTierByCredit(credit) {
+  if (credit <= 10000) return 1;
+  if (credit <= 100000) return 2;
+  if (credit <= 1000000) return 3;
+  if (credit <= 10000000) return 4;
+  return 5;
+}
+
+function getTierMultiplier(tier) {
+  return 1 + (tier - 1) * 0.5;
+}
+
+function generateRandomEquipment(credit) {
+  const tier = getTierByCredit(credit);
+  const type = EQUIPMENT_TYPES[Math.floor(Math.random() * EQUIPMENT_TYPES.length)];
+  const multiplier = getTierMultiplier(tier);
+  const minVal = Math.floor(type.baseMin * multiplier);
+  const maxVal = Math.floor(type.baseMax * multiplier);
+  const value = Math.floor(Math.random() * (maxVal - minVal + 1)) + minVal;
+  return { ...type, tier, value, minVal, maxVal };
+}
+
+function applyEquipmentEffects() {
+  updateDynamicValues();
+  updateEquipmentUI();
+  updateStatusPanel();
+  updateNumberDisplays();
+}
+
+function equipItem(item, slotIndex) {
+  if (slotIndex >= 0 && slotIndex < equipmentSlots.length) {
+    equipmentSlots[slotIndex] = item;
+    applyEquipmentEffects();
+    saveEquipmentToLocalStorage();
+    autoSave();
+  }
+}
+
+function unequipItem(slotIndex) {
+  if (slotIndex >= 0 && slotIndex < equipmentSlots.length) {
+    equipmentSlots[slotIndex] = null;
+    applyEquipmentEffects();
+    saveEquipmentToLocalStorage();
+    autoSave();
+  }
+}
+
+function updateEquipmentUI() {
+  for (let i = 0; i < equipmentSlots.length; i++) {
+    const slot = document.getElementById(`equipment-slot-${i}`);
+    const item = equipmentSlots[i];
+    if (item) {
+      slot.className = 'equipment-slot';
+      slot.querySelector('.equipment-icon').textContent = item.icon;
+      const tooltip = slot.querySelector('.equipment-tooltip');
+      const tierText = `T${item.tier}`;
+      let effectText = '';
+      switch (item.effectType) {
+        case 'bell_prob': effectText = `BELL確率 +${item.value}/10000`; break;
+        case 'cherry_prob': effectText = `CHERRY確率 +${item.value}/10000`; break;
+        case 'replay_prob': effectText = `REPLAY確率 +${item.value}/10000`; break;
+        case 'chance_prob': effectText = `CHANCE確率 +${item.value}/10000`; break;
+        case 'freeze_num': effectText = `FREEZE分子 +${item.value}`; break;
+        case 'credit_gain': effectText = `獲得クレジット +${item.value}%`; break;
+        default: effectText = '';
+      }
+      tooltip.innerHTML = `${item.icon} ${item.name}<br>${tierText}<br>${effectText}<br>効果値: ${item.value}`;
+      slot.querySelector('.equipment-label').textContent = item.name.substring(0, 4);
+    } else {
+      slot.className = 'equipment-slot empty';
+      slot.querySelector('.equipment-icon').textContent = '⬜';
+      slot.querySelector('.equipment-tooltip').innerHTML = '空きスロット<br>装備を購入すると装着できます';
+      slot.querySelector('.equipment-label').textContent = `スロット${i+1}`;
+    }
+  }
+}
+
+function buyEquipment(item, equipDiv) {
+  const cost = Math.floor(gs.credit * 0.5);
+  if (gs.credit < cost) {
+    showMessage('クレジット不足！', 120);
+    return false;
+  }
+
+  gs.credit -= cost;
+  updateNumberDisplays();
+
+  const emptySlot = equipmentSlots.findIndex(slot => slot === null);
+  if (emptySlot !== -1) {
+    equipItem(item, emptySlot);
+    showMessage(`${item.icon} ${item.name} T${item.tier} を装備しました！`, 120);
+    if (equipDiv && equipDiv.remove) equipDiv.remove();
+    return true;
+  }
+
+  showEquipmentSwapDialog(item, equipDiv);
+  return true;
+}
+
+function showEquipmentSwapDialog(newItem, equipDivToRemove) {
+  const container = document.getElementById('rogue-choices');
+
+  const swapDiv = document.createElement('div');
+  swapDiv.className = 'rogue-choices';
+  swapDiv.style.marginTop = '10px';
+  swapDiv.innerHTML = '<div class="rogue-header" style="margin-top:10px">⚔️ 装備入れ替え ⚔️</div>';
+
+  for (let i = 0; i < equipmentSlots.length; i++) {
+    const slot = equipmentSlots[i];
+    const div = document.createElement('div');
+    div.className = 'rogue-choice';
+    if (slot) {
+      div.innerHTML = `
+        <div class="title">🗑️ スロット${i+1}: ${slot.icon} ${slot.name} T${slot.tier}</div>
+        <div class="desc">効果: ${slot.desc.replace('X', slot.value)}</div>
+        <div class="cost">クリックで入れ替え</div>
+      `;
+      div.onclick = () => {
+        unequipItem(i);
+        equipItem(newItem, i);
+        showMessage(`${newItem.icon} ${newItem.name} T${newItem.tier} を装備しました！`, 120);
+        if (equipDivToRemove && equipDivToRemove.remove) equipDivToRemove.remove();
+        showChoices();
+      };
+    } else {
+      div.innerHTML = `
+        <div class="title">⬜ スロット${i+1}: 空き</div>
+        <div class="desc">ここに装備できます</div>
+        <div class="cost">クリックで装備</div>
+      `;
+      div.onclick = () => {
+        equipItem(newItem, i);
+        showMessage(`${newItem.icon} ${newItem.name} T${newItem.tier} を装備しました！`, 120);
+        if (equipDivToRemove && equipDivToRemove.remove) equipDivToRemove.remove();
+        showChoices();
+      };
+    }
+    swapDiv.appendChild(div);
+  }
+
+  const cancelDiv = document.createElement('div');
+  cancelDiv.className = 'rogue-skip';
+  cancelDiv.innerHTML = '<div class="title">❌ キャンセル</div>';
+  cancelDiv.onclick = () => showChoices();
+  swapDiv.appendChild(cancelDiv);
+
+  const panel = document.getElementById('rogue-choices');
+  panel.innerHTML = '';
+  panel.appendChild(swapDiv);
+}
+
+// ============================================================
+// セーブ機能
+// ============================================================
+function autoSave() {
+  if (!gs || gameMode !== 'rogue') return;
+
+  const saveData = {
+    credit: gs.credit,
+    bet: gs.bet,
+    totalSpins: gs.totalSpins,
+    currentSpins: gs.currentSpins,
+    bigCount: gs.bigCount,
+    regCount: gs.regCount,
+    rogueSpinsLeft: rogueSpinsLeft,
+    rogueNextChoice: rogueNextChoice,
+    cumulativeUpgrades: cumulativeUpgrades,
+    equipmentSlots: equipmentSlots,
+    dynamicProbs: dynamicProbs,
+    dynamicPayBell: dynamicPayBell,
+    dynamicPayCherry: dynamicPayCherry,
+    dynamicBonusTarget: dynamicBonusTarget,
+    dynamicChainProb: dynamicChainProb,
+    dynamicFreezeNumerator: dynamicFreezeNumerator,
+    dynamicMaxBet: dynamicMaxBet,
+    version: 1
+  };
+  localStorage.setItem('slotLV_rogue_save', JSON.stringify(saveData));
+}
+
+function manualSave() {
+  if (!gs || gameMode !== 'rogue') {
+    showMessage('セーブはROGUEモードのみ可能です', 120);
+    return;
+  }
+  autoSave();
+  showMessage('ゲームをセーブしました！', 120);
+  playSE('bell');
+}
+
+// ============================================================
+// 音量設定 + SEリロード機能
+// ============================================================
+let audioCache = {};
+
+function preloadSE() {
+  const seNames = ['spin_start', 'spin', 'stop', 'replay', 'chance', 'bell', 'cherry', 'big', 'reg'];
+  for (const name of seNames) {
+    const a = new Audio(`img/slotlv/${name}.ogg`);
+    a.load();
+    audioCache[name] = a;
+  }
+}
+
+function reloadSE() {
+  for (const name in audioCache) {
+    const a = audioCache[name];
+    a.pause();
+    a.src = `img/slotlv/${name}.ogg?t=${Date.now()}`;
+    a.load();
+    a.volume = masterVolume;
+  }
+  showMessage('SEリロード完了！', 90);
+  playSE('bell');
+}
+
+function loadVolumeSetting() {
+  const saved = localStorage.getItem('slotLV_volume');
+  if (saved !== null) {
+    masterVolume = Math.max(0, Math.min(1, parseFloat(saved)));
+  } else {
+    masterVolume = 0.5;
+  }
+  const slider = document.getElementById('volume-slider');
+  const volumeValue = document.getElementById('volume-value');
+  if (slider) slider.value = masterVolume * 100;
+  if (volumeValue) volumeValue.textContent = Math.floor(masterVolume * 100) + '%';
+}
+
+function saveVolumeSetting() {
+  localStorage.setItem('slotLV_volume', masterVolume);
+}
+
+function setVolume(value) {
+  masterVolume = Math.max(0, Math.min(1, value / 100));
+  const volumeValue = document.getElementById('volume-value');
+  if (volumeValue) volumeValue.textContent = Math.floor(masterVolume * 100) + '%';
+  saveVolumeSetting();
+  for (const name in audioCache) {
+    audioCache[name].volume = masterVolume;
+  }
+}
+
+function playSE(name){
+  if (audioCache[name]) {
+    const a = audioCache[name];
+    a.volume = masterVolume;
+    a.currentTime = 0;
+    a.play().catch(()=>{});
+  } else {
+    const a = new Audio(`img/slotlv/${name}.ogg`);
+    a.volume = masterVolume;
+    a.play().catch(()=>{});
+  }
+}
+
+// ============================================================
+// ゲーム状態
+// ============================================================
+let gs = null, animationId = null, prevScreen = 'title', freezeBGM = null;
+
+function makeState(){
+  return {
+    credit:1000, bet:10,
+    totalSpins:0, currentSpins:0, bigCount:0, regCount:0, payout:0,
+    phase:'idle', canStop:false, stopTimer:0,
+    isInBonus:false, isFreezingTime:false, isInChanceTime:false,
+    bonusType:'NONE', bonusTotalPay:0, bonusTargetPay:0,
+    isFreeSpin:false, isFreezing:false, freezeEffectTimer:null,
+    lockedRowIndex:null, currentFlag:'NONE',
+    reels:{
+      left:  {pos:0,speed:0,isSpinning:false,stopped:false,lastIdx:0,_sliding:false,_slideTarget:-1,_slideIdx:-1},
+      center:{pos:0,speed:0,isSpinning:false,stopped:false,lastIdx:0,_sliding:false,_slideTarget:-1,_slideIdx:-1},
+      right: {pos:0,speed:0,isSpinning:false,stopped:false,lastIdx:0,_sliding:false,_slideTarget:-1,_slideIdx:-1}
+    },
+    messageTimer:0, hitLines:[],
+    effectInterval:null, effTimer:null, bonusLoopAudio:null
+  };
+}
+
+function imgOk(img){ return img && img.complete && img.naturalWidth > 0; }
+
+// ============================================================
+// 動的確率テーブル取得
+// ============================================================
+function getCurrentProbTable() {
+  return dynamicProbs;
+}
+
+// ============================================================
+// 点滅演出
+// ============================================================
+function clearFlash() {
+  if (flashTimeout) {
+    clearTimeout(flashTimeout);
+    flashTimeout = null;
+  }
+  drawAllReels();
+}
+
+function showWinFlash(hitLines, reelIndices) {
+  clearFlash();
+
+  const leftCanvas = document.getElementById('reel-left-canvas');
+  const centerCanvas = document.getElementById('reel-center-canvas');
+  const rightCanvas = document.getElementById('reel-right-canvas');
+  const canvases = { left: leftCanvas, center: centerCanvas, right: rightCanvas };
+
+  const flashPositions = [];
+
+  for (const line of hitLines) {
+    const lineIdx = LINE_NAMES.indexOf(line.name);
+    if (lineIdx === -1) continue;
+
+    const offsets = LINE_OFFSETS[lineIdx];
+    for (let reel = 0; reel < 3; reel++) {
+      const row = offsets[reel];
+      const reelName = reel === 0 ? 'left' : reel === 1 ? 'center' : 'right';
+      const lastIdx = reelIndices[reelName];
+
+      const posKey = `${reelName}_${row}`;
+      if (!flashPositions.some(p => p.key === posKey)) {
+        flashPositions.push({
+          key: posKey,
+          reel: reelName,
+          row: row,
+          ctx: canvases[reelName].getContext('2d')
+        });
+      }
+    }
+  }
+
+  if (flashPositions.length === 0) return;
+
+  let count = 0;
+  const maxCount = 5;
+
+  function drawFlash(show) {
+    drawAllReels();
+    if (show) {
+      for (const pos of flashPositions) {
+        pos.ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        pos.ctx.fillRect(0, pos.row * SYMBOL_HEIGHT, 137, SYMBOL_HEIGHT);
+      }
+    }
+  }
+
+  drawFlash(true);
+
+  flashTimeout = setInterval(() => {
+    count++;
+    if (count >= maxCount) {
+      clearInterval(flashTimeout);
+      flashTimeout = null;
+      drawAllReels();
+    } else {
+      drawFlash(count % 2 === 0);
+    }
+  }, 70);
+}
+
+// ============================================================
+// リール描画
+// ============================================================
+function drawReel(ctx, side, pos){
+  const key = side==='left'?'reelLeft':side==='center'?'reelCenter':'reelRight';
+  const img = images[key];
+  ctx.clearRect(0,0,137,REEL_WIN_H);
+  const p = (REEL_FULL_H - pos) % REEL_FULL_H;
+
+  if(imgOk(img)){
+    const imgH  = img.naturalHeight;
+    const scale = imgH / REEL_FULL_H;
+    const sy    = p * scale;
+    const sh1   = Math.min(REEL_WIN_H * scale, imgH - sy);
+    const dh1   = sh1 / scale;
+    ctx.drawImage(img, 0, sy, 137, sh1, 0, 0, 137, dh1);
+    if(dh1 < REEL_WIN_H){
+      const rem = REEL_WIN_H - dh1;
+      ctx.drawImage(img, 0, 0, 137, rem * scale, 0, dh1, 137, rem);
+    }
+  } else {
+    _drawReelFallback(ctx, side, p);
+  }
+}
+
+function _drawReelFallback(ctx, side, p){
+  const layout = REEL_LAYOUTS[side];
+  const colors = ['#ff2244','#cc44ff','#ffd700','#ff6b00','#ff69b4','#00d4ff'];
+  const labels = ['7','BAR','BELL','CHC','CHR','BAR'];
+  const bgCols = ['#1a0008','#0d000d','#1a1200','#1a0d00','#1a000d','#000e1a'];
+  ctx.fillStyle='#06060b'; ctx.fillRect(0,0,137,REEL_WIN_H);
+  const startRow = Math.floor(p / SYMBOL_HEIGHT);
+  const frac = p % SYMBOL_HEIGHT;
+  for(let row=-1; row<=3; row++){
+    const li = ((startRow + row) % SYMBOL_COUNT + SYMBOL_COUNT) % SYMBOL_COUNT;
+    const sym = layout[li];
+    const y = row * SYMBOL_HEIGHT - frac;
+    if(y + SYMBOL_HEIGHT <= 0 || y >= REEL_WIN_H) continue;
+    ctx.fillStyle = bgCols[sym]; ctx.fillRect(0, y, 137, SYMBOL_HEIGHT);
+    ctx.strokeStyle = colors[sym] + 'aa'; ctx.lineWidth = 2;
+    ctx.strokeRect(4, y+4, 129, SYMBOL_HEIGHT-8);
+    ctx.fillStyle = colors[sym];
+    ctx.font = `bold ${Math.floor(SYMBOL_HEIGHT * 0.35)}px monospace`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(labels[sym], 68, y + SYMBOL_HEIGHT/2);
+    ctx.fillStyle = 'rgba(255,215,0,0.1)';
+    ctx.fillRect(0, y + SYMBOL_HEIGHT - 1, 137, 1);
+  }
+}
+
+function drawAllReels(){
+  [['left','reel-left-canvas'],['center','reel-center-canvas'],['right','reel-right-canvas']].forEach(([s,id])=>{
+    const cv = document.getElementById(id);
+    if(cv) drawReel(cv.getContext('2d'), s, gs.reels[s].pos);
+  });
+}
+
+function drawBackground(){
+  const cv = document.getElementById('bg-canvas');
+  if(!cv) return;
+  const ctx = cv.getContext('2d');
+  if(imgOk(images.bg)){ ctx.drawImage(images.bg,0,0,884,713); }
+  else{ ctx.fillStyle='#0a0005'; ctx.fillRect(0,0,884,713); }
+}
+
+function drawMain(){
+  const cv = document.getElementById('main-canvas');
+  if(!cv) return;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0,0,884,713);
+  if(imgOk(images.main)) ctx.drawImage(images.main,0,0,884,713);
+}
+
+// ============================================================
+// 数字表示
+// ============================================================
+function updateNumberDisplays(){
+  const container = document.getElementById('number-container');
+  if(!container) return;
+  container.innerHTML = '';
+  const dispPayout = (gs.isFreezingTime || gs.isInBonus) ? gs.bonusTotalPay : gs.payout;
+  const vals = {
+    totalSpins: gs.totalSpins, currentSpins: gs.currentSpins,
+    bigCount: gs.bigCount, regCount: gs.regCount,
+    credit: Math.floor(gs.credit), payout: dispPayout, betAmount: gs.bet
+  };
+  const dw = 14, dh = 21;
+  for(const [key,pos] of Object.entries(NUMBER_POSITIONS)){
+    const val = vals[key];
+    if(val === undefined) continue;
+    const str = Math.floor(val).toString();
+    const tw = str.length * dw;
+    let left = pos.x - tw/2, top = pos.y;
+    if(key === 'betAmount'){ left += 2; top += 2; }
+    for(let i=0; i<str.length; i++){
+      const d = parseInt(str[i]);
+      const img = digitImages[d];
+      const div = document.createElement('div');
+      div.className = 'number-digit';
+      div.style.left = (left + i*dw) + 'px';
+      div.style.top = top + 'px';
+      div.style.width = dw + 'px';
+      div.style.height = dh + 'px';
+      if(imgOk(img)){
+        const ic = img.cloneNode();
+        ic.style.width = '100%'; ic.style.height = '100%';
+        div.appendChild(ic);
+      } else {
+        div.textContent = d;
+        div.style.color = '#ffd700';
+        div.style.fontSize = '18px';
+        div.style.fontWeight = 'bold';
+        div.style.textShadow = '0 0 5px #ff8800';
+        div.style.lineHeight = dh + 'px';
+      }
+      container.appendChild(div);
+    }
+  }
+}
+
+// ============================================================
+// ステータスパネル更新
+// ============================================================
+function updateStatusPanel() {
+  if (!gs) return;
+
+  const normalTable = dynamicProbs.NORMAL;
+  const normalChance = normalTable.find(e => e.name === 'CHANCE')?.weight || 0;
+  const normalBell = normalTable.find(e => e.name === 'BELL')?.weight || 0;
+  const normalCherry = normalTable.find(e => e.name === 'CHERRY')?.weight || 0;
+  const normalReplay = normalTable.find(e => e.name === 'REPLAY')?.weight || 0;
+
+  const chanceTable = dynamicProbs.CHANCE;
+  const chanceBig = chanceTable.find(e => e.name === 'BIG')?.weight || 0;
+  const chanceReg = chanceTable.find(e => e.name === 'REG')?.weight || 0;
+
+  const html = `=== SLOT STATUS ===\n` +
+    `━━━━━━━━━━━━━━━\n` +
+    `【NORMAL MODE】\n` +
+    `  CHANCE : ${normalChance}/10000\n` +
+    `  CHERRY : ${normalCherry}/10000\n` +
+    `  BELL   : ${normalBell}/10000\n` +
+    `  REPLAY : ${normalReplay}/10000\n` +
+    `  FREEZE : ${dynamicFreezeNumerator}/${dynamicFreezeDenom}\n` +
+    `━━━━━━━━━━━━━━━\n` +
+    `【CHANCE MODE】\n` +
+    `  BIG    : ${chanceBig}/10000\n` +
+    `  REG    : ${chanceReg}/10000\n` +
+    `━━━━━━━━━━━━━━━\n` +
+    `【BONUS TARGET】\n` +
+    `  BIG x${dynamicBonusTarget.BIG}\n` +
+    `  REG x${dynamicBonusTarget.REG}\n` +
+    `  FREEZE x${dynamicBonusTarget.FREEZE}\n` +
+    `━━━━━━━━━━━━━━━\n` +
+    `PAYOUT: BELL x${dynamicPayBell} / CHERRY x${dynamicPayCherry}\n` +
+    `CHAIN→CT: ${dynamicChainProb}%\n` +
+    `MAX BET: ${dynamicMaxBet}\n` +
+    `GAIN CREDIT: +${dynamicCreditGainPercent - 100}%\n` +
+    `━━━━━━━━━━━━━━━\n` +
+    `ENTER/SPACE : Spin\n` +
+    `↑↓ / E,Q : BET\n` +
+    `A S D : Stop Reel\n` +
+    `ESC : Quit`;
+
+  const panel = document.getElementById('status-panel');
+  if (panel) panel.innerHTML = html;
+}
+
+// ============================================================
+// Rogue-like 選択肢生成
+// ============================================================
+function generateRandomChoices() {
+  const choiceTypes = [
+    { name: 'Cherry', type: 'cherry', min: 100, max: 500, limit: 8000, costRate: 0.3, desc: 'Cherry +' },
+    { name: 'Bell', type: 'bell', min: 100, max: 500, limit: 8000, costRate: 0.3, desc: 'Bell +' },
+    { name: 'Replay', type: 'replay', min: 100, max: 500, limit: 8000, costRate: 0.3, desc: 'Replay +' },
+    { name: 'Chance', type: 'chance', min: 50, max: 150, limit: 1500, costRate: 0.3, desc: 'Chance +' },
+    { name: 'Spin Limit', type: 'spinLimit', min: 50, max: 200, limit: null, costRate: 0.1, desc: 'Spin Limit +' },
+    { name: 'Bonus Target', type: 'bonusTarget', min: 50, max: 100, limit: null, costRate: 0.2, desc: 'Bonus Target +' },
+    { name: 'Payout', type: 'payout', min: 3, max: 7, limit: null, costRate: 0.2, desc: 'Payout +' },
+    { name: 'Chain CT', type: 'chain', min: 5, max: 10, limit: 80, costRate: 0.3, desc: 'Chain CT +' },
+    { name: 'Bet Limit', type: 'betLimit', min: 100, max: 500, limit: null, costRate: 0.3, desc: 'Bet Limit +' },
+    { name: 'Freeze', type: 'freeze', min: 1, max: 10, limit: null, costRate: 0.5, desc: 'Freeze +' },
+    { name: 'Random', type: 'random', min: 200, max: 400, limit: null, costRate: 0.1, desc: 'Random +' }
+  ];
+
+  const shuffled = [...choiceTypes];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled.slice(0, 3);
+}
+
+function calculateCost(rate) {
+  return Math.floor(gs.credit * rate);
+}
+
+function applyChoice(choice) {
+  const cost = calculateCost(choice.costRate);
+  if (gs.credit < cost) {
+    showMessage('Not enough credits!', 120);
+    return false;
+  }
+
+  gs.credit -= cost;
+  updateNumberDisplays();
+
+  switch (choice.type) {
+    case 'cherry': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      cumulativeUpgrades.cherryProbBonus += add;
+      showMessage(`Cherry +${add}/10000!`, 120);
+      break;
+    }
+    case 'bell': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      cumulativeUpgrades.bellProbBonus += add;
+      showMessage(`Bell +${add}/10000!`, 120);
+      break;
+    }
+    case 'replay': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      cumulativeUpgrades.replayProbBonus += add;
+      showMessage(`Replay +${add}/10000!`, 120);
+      break;
+    }
+    case 'chance': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      cumulativeUpgrades.chanceProbBonus += add;
+      showMessage(`Chance +${add}/10000!`, 120);
+      break;
+    }
+    case 'spinLimit': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      rogueSpinsLeft += add;
+      showMessage(`Spin Limit +${add}!`, 120);
+      break;
+    }
+    case 'bonusTarget': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      if (Math.random() < 0.5) {
+        cumulativeUpgrades.bonusTargetBigBonus += add;
+        showMessage(`BIG Target +${add}!`, 120);
+      } else {
+        cumulativeUpgrades.bonusTargetRegBonus += add;
+        showMessage(`REG Target +${add}!`, 120);
+      }
+      break;
+    }
+    case 'payout': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      if (Math.random() < 0.5) {
+        cumulativeUpgrades.payBellBonus += add;
+        showMessage(`Bell Payout +${add}!`, 120);
+      } else {
+        cumulativeUpgrades.payCherryBonus += add;
+        showMessage(`Cherry Payout +${add}!`, 120);
+      }
+      break;
+    }
+    case 'chain': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      cumulativeUpgrades.chainProbBonus = Math.min(80 - BASE_CHAIN_PROB, cumulativeUpgrades.chainProbBonus + add);
+      showMessage(`Chain CT +${add}%!`, 120);
+      break;
+    }
+    case 'betLimit': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      cumulativeUpgrades.maxBetBonus += add;
+      showMessage(`Bet Limit +${add}!`, 120);
+      break;
+    }
+    case 'freeze': {
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      cumulativeUpgrades.freezeNumBonus += add;
+      showMessage(`Freeze +${add}/${dynamicFreezeDenom}!`, 120);
+      break;
+    }
+    case 'random': {
+      const targets = ['cherry', 'bell', 'replay'];
+      const target = targets[Math.floor(Math.random() * targets.length)];
+      const add = Math.floor(Math.random() * (choice.max - choice.min + 1)) + choice.min;
+      if (target === 'cherry') cumulativeUpgrades.cherryProbBonus += add;
+      else if (target === 'bell') cumulativeUpgrades.bellProbBonus += add;
+      else cumulativeUpgrades.replayProbBonus += add;
+      showMessage(`${target.toUpperCase()} +${add}/10000!`, 120);
+      break;
+    }
+  }
+
+  saveCumulativeUpgrades();
+  updateDynamicValues();
+  updateUI();
+  autoSave();
+  return true;
+}
+
+function skipChoices() {
+  const panel = document.getElementById('rogue-panel');
+  const container = document.getElementById('rogue-choices');
+  const choiceCounter = document.getElementById('rogue-choice-counter');
+  const nextChoiceEl = document.getElementById('rogue-next-choice');
+
+  container.innerHTML = '';
+  panel.classList.remove('visible');
+  choicesAvailable = false;
+  rogueNextChoice = 30;
+  equipmentPurchasedThisSession = false;
+  if (choiceCounter) {
+    choiceCounter.textContent = `Next upgrade in: ${rogueNextChoice} spins`;
+  }
+  if (nextChoiceEl) {
+    nextChoiceEl.textContent = `Next choice: ${rogueNextChoice} spins`;
+  }
+  updateUI();
+  showMessage('Skipped! Next upgrade in 30 spins.', 120);
+}
+
+function showChoices() {
+  if (gameMode !== 'rogue') return;
+
+  const panel = document.getElementById('rogue-panel');
+  currentChoices = generateRandomChoices();
+  const container = document.getElementById('rogue-choices');
+  const choiceCounter = document.getElementById('rogue-choice-counter');
+  const nextChoiceEl = document.getElementById('rogue-next-choice');
+
+  if (choiceCounter) {
+    choiceCounter.textContent = `💰 Select an upgrade!`;
+  }
+  if (nextChoiceEl) {
+    nextChoiceEl.textContent = `Upgrade available! Click on a choice!`;
+  }
+
+  container.innerHTML = '';
+
+  currentChoices.forEach((choice, idx) => {
+    const cost = calculateCost(choice.costRate);
+    const div = document.createElement('div');
+    div.className = 'rogue-choice';
+    div.onclick = () => {
+      if (applyChoice(choice)) {
+        container.innerHTML = '';
+        panel.classList.remove('visible');
+        choicesAvailable = false;
+        rogueNextChoice = 30;
+        equipmentPurchasedThisSession = false;
+        if (choiceCounter) {
+          choiceCounter.textContent = `Next upgrade in: ${rogueNextChoice} spins`;
+        }
+        if (nextChoiceEl) {
+          nextChoiceEl.textContent = `Next choice: ${rogueNextChoice} spins`;
+        }
+        updateUI();
+      }
+    };
+
+    let descText = '';
+    if (choice.type === 'cherry') descText = `${choice.desc}${choice.min}~${choice.max}/10000`;
+    else if (choice.type === 'bell') descText = `${choice.desc}${choice.min}~${choice.max}/10000`;
+    else if (choice.type === 'replay') descText = `${choice.desc}${choice.min}~${choice.max}/10000`;
+    else if (choice.type === 'chance') descText = `${choice.desc}${choice.min}~${choice.max}/10000`;
+    else if (choice.type === 'spinLimit') descText = `${choice.desc}${choice.min}~${choice.max} spins`;
+    else if (choice.type === 'bonusTarget') descText = `${choice.desc}${choice.min}~${choice.max}`;
+    else if (choice.type === 'payout') descText = `${choice.desc}${choice.min}~${choice.max}`;
+    else if (choice.type === 'chain') descText = `${choice.desc}${choice.min}~${choice.max}% (Max 80%)`;
+    else if (choice.type === 'betLimit') descText = `${choice.desc}+${choice.min}~${choice.max}`;
+    else if (choice.type === 'freeze') descText = `${choice.desc}${choice.min}~${choice.max}/${dynamicFreezeDenom}`;
+    else if (choice.type === 'random') descText = `${choice.desc}${choice.min}~${choice.max}/10000 (Random)`;
+
+    div.innerHTML = `
+      <div class="title">✨ ${choice.name} Upgrade</div>
+      <div class="desc">${descText}</div>
+      <div class="cost">💰 Cost: ${Math.floor(cost)} credits</div>
+    `;
+    container.appendChild(div);
+  });
+
+  if (!equipmentPurchasedThisSession) {
+    const equipmentItem = generateRandomEquipment(gs.credit);
+    const equipCost = Math.floor(gs.credit * 0.5);
+    const equipDiv = document.createElement('div');
+    equipDiv.className = 'rogue-choice';
+    equipDiv.style.borderColor = '#44ff88';
+    equipDiv.innerHTML = `
+      <div class="title">🛒 ${equipmentItem.icon} ${equipmentItem.name} T${equipmentItem.tier}</div>
+      <div class="desc">${equipmentItem.desc.replace('X', equipmentItem.value)}</div>
+      <div class="cost">💰 Cost: ${equipCost} credits</div>
+    `;
+    equipDiv.onclick = () => {
+      buyEquipment(equipmentItem, equipDiv);
+      equipmentPurchasedThisSession = true;
+    };
+    container.appendChild(equipDiv);
+  }
+
+  const skipDiv = document.createElement('div');
+  skipDiv.className = 'rogue-skip';
+  skipDiv.onclick = () => skipChoices();
+  skipDiv.innerHTML = `<div class="title">⏭️ Skip (Next in 30 spins)</div>`;
+  container.appendChild(skipDiv);
+
+  panel.classList.add('visible');
+  choicesAvailable = true;
+}
+
+function updateRogueUI() {
+  if (gameMode !== 'rogue') return;
+
+  const spinsLeftEl = document.getElementById('rogue-spins-left');
+  const nextChoiceEl = document.getElementById('rogue-next-choice');
+  const choiceCounter = document.getElementById('rogue-choice-counter');
+
+  if (spinsLeftEl) spinsLeftEl.textContent = `Spins: ${rogueSpinsLeft}`;
+
+  if (choicesAvailable) {
+    if (nextChoiceEl) nextChoiceEl.textContent = `Upgrade available! Click on a choice!`;
+    if (choiceCounter) choiceCounter.textContent = `💰 Select an upgrade!`;
+  } else {
+    if (nextChoiceEl) nextChoiceEl.textContent = `Next choice: ${rogueNextChoice} spins`;
+    if (choiceCounter) choiceCounter.textContent = `Next upgrade in: ${rogueNextChoice} spins`;
+  }
+}
+
+// ============================================================
+// スリップ計算
+// ============================================================
+function calculateSlip(side, currentPos, flag, lockedRowIndex, reels, isInBonus, isInChanceTime, isFreezingTime) {
+  const baseUnit = Math.floor(currentPos / SYMBOL_HEIGHT);
+  const baseIdx = (SYMBOL_COUNT - (baseUnit % SYMBOL_COUNT)) % SYMBOL_COUNT;
+  let targetSlip = 0;
+  let resultLockedRow = lockedRowIndex;
+
+  if (flag !== "NONE") {
+    let targetSymbol = FLAG_TO_SYMBOL[flag];
+    const layout = REEL_LAYOUTS[side];
+    let stoppedCount = 0;
+    if (reels.left.stopped) stoppedCount++;
+    if (reels.center.stopped) stoppedCount++;
+    if (reels.right.stopped) stoppedCount++;
+    let maxSlipLimit = 4;
+
+    if ((isInChanceTime || isInBonus) && (flag === "BIG" || flag === "REG")) {
+      if (stoppedCount < 2) targetSymbol = 0;
+      else targetSymbol = (flag === "BIG") ? 0 : 5;
+      if (stoppedCount === 0) maxSlipLimit = 10;
+      else if (stoppedCount === 1) maxSlipLimit = 2;
+      else if (stoppedCount === 2) maxSlipLimit = 1;
+    } else if (!isInBonus && !isInChanceTime && flag === "CHANCE") {
+      if (stoppedCount === 0) maxSlipLimit = 14;
+      else if (stoppedCount === 1) maxSlipLimit = 12;
+      else if (stoppedCount === 2) maxSlipLimit = 10;
+    } else if (isInBonus || isFreezingTime) {
+      maxSlipLimit = 15;
+    }
+
+    if (flag === "FREEZE_BAR" && !isFreezingTime) {
+      targetSymbol = 5;
+      resultLockedRow = 1;
+      for (let slip = 0; slip < SYMBOL_COUNT; slip++) {
+        const checkIdx = (baseIdx - slip + 1 + SYMBOL_COUNT * 10) % SYMBOL_COUNT;
+        if (layout[checkIdx] === targetSymbol) {
+          return { targetSlip: slip, lockedRow: resultLockedRow };
+        }
+      }
+    }
+
+    const lineOffsets = [[0,0,0],[1,1,1],[2,2,2],[0,1,2],[2,1,0]];
+    const possibleTargets = [];
+
+    if (resultLockedRow !== null) {
+      const off = lineOffsets[resultLockedRow][stoppedCount];
+      for (let slip = 0; slip <= maxSlipLimit; slip++) {
+        const ci = (baseIdx - slip + off + SYMBOL_COUNT * 10) % SYMBOL_COUNT;
+        if (layout[ci] === targetSymbol) {
+          targetSlip = slip;
+          return { targetSlip, lockedRow: resultLockedRow };
+        }
+      }
+    } else {
+      for (let slip = 0; slip <= maxSlipLimit; slip++) {
+        for (let lineIdx = 0; lineIdx < lineOffsets.length; lineIdx++) {
+          const oi = lineOffsets[lineIdx][stoppedCount];
+          const ci = (baseIdx - slip + oi + SYMBOL_COUNT * 10) % SYMBOL_COUNT;
+          if (layout[ci] === targetSymbol) {
+            possibleTargets.push({ slip, line: lineIdx });
+          }
+        }
+        if (possibleTargets.length > 0) break;
+      }
+      if (possibleTargets.length > 0) {
+        const choice = possibleTargets[Math.floor(Math.random() * possibleTargets.length)];
+        targetSlip = choice.slip;
+        resultLockedRow = choice.line;
+      }
+    }
+  }
+
+  if (flag === "NONE") {
+    const layout = REEL_LAYOUTS[side];
+    const MAX_NONE_SLIP = 4;
+    const stopIdxMap = {};
+    if (reels.left.stopped) stopIdxMap.left = reels.left.lastIdx;
+    if (reels.center.stopped) stopIdxMap.center = reels.center.lastIdx;
+    if (reels.right.stopped) stopIdxMap.right = reels.right.lastIdx;
+
+    for (let slip = 0; slip <= MAX_NONE_SLIP; slip++) {
+      const candidateIdx = (baseIdx - slip + SYMBOL_COUNT * 10) % SYMBOL_COUNT;
+      const idxMap = { ...stopIdxMap, [side]: candidateIdx };
+      const allStopped = (idxMap.left !== undefined && idxMap.center !== undefined && idxMap.right !== undefined);
+      if (!allStopped) {
+        targetSlip = slip;
+        break;
+      }
+      let win = false;
+      for (let li = 0; li < LINE_OFFSETS.length; li++) {
+        const line = LINE_OFFSETS[li];
+        const sL = REEL_LAYOUTS.left[(idxMap.left + line[0]) % SYMBOL_COUNT];
+        const sC = REEL_LAYOUTS.center[(idxMap.center + line[1]) % SYMBOL_COUNT];
+        const sR = REEL_LAYOUTS.right[(idxMap.right + line[2]) % SYMBOL_COUNT];
+        if (sL === sC && sC === sR) { win = true; break; }
+        const syms = [sL, sC, sR];
+        if (syms.every(x => x === 0 || x === 5) && syms.some(x => x === 5)) {
+          win = true; break;
+        }
+      }
+      if (!win) {
+        targetSlip = slip;
+        break;
+      }
+    }
+    return { targetSlip, lockedRow: null };
+  }
+
+  return { targetSlip, lockedRow: resultLockedRow };
+}
+
+// ============================================================
+// 払い出し計算
+// ============================================================
+function calculatePayout(){
+  const lI = gs.reels.left.lastIdx;
+  const cI = gs.reels.center.lastIdx;
+  const rI = gs.reels.right.lastIdx;
+  const pay = {BIG:0, REG:0, BELL:dynamicPayBell, CHERRY:dynamicPayCherry, REPLAY:0, CHANCE:0, FREEZE_BAR:0, NONE:0};
+  const pri = {FREEZE_BAR:7, BIG:6, REG:5, CHANCE:4, CHERRY:3, BELL:2, REPLAY:1, NONE:0};
+  let total = 0, best = 'NONE', hitLines = [];
+  for(let i=0; i<LINE_OFFSETS.length; i++){
+    const ln = LINE_OFFSETS[i];
+    const sL = REEL_LAYOUTS.left[(lI + ln[0]) % SYMBOL_COUNT];
+    const sC = REEL_LAYOUTS.center[(cI + ln[1]) % SYMBOL_COUNT];
+    const sR = REEL_LAYOUTS.right[(rI + ln[2]) % SYMBOL_COUNT];
+    let w = 'NONE';
+    if(sL === 5 && sC === 5 && sR === 5 && gs.currentFlag === 'FREEZE_BAR') w = 'FREEZE_BAR';
+    else if(sL === 0 && sC === 0 && sR === 0) w = 'BIG';
+    else{
+      const s = [sL, sC, sR];
+      if(s.every(x => x===0 || x===5) && s.some(x => x===5)) w = 'REG';
+      else if(sL===2 && sC===2 && sR===2) w = 'BELL';
+      else if(sL===4 && sC===4 && sR===4) w = 'CHERRY';
+      else if(sL===1 && sC===1 && sR===1) w = 'REPLAY';
+      else if(sL===3 && sC===3 && sR===3) w = 'CHANCE';
+    }
+    if(w !== 'NONE'){
+      const lp = (w === 'BELL' || w === 'CHERRY' || w === 'CHANCE') ? (pay[w] || 0) * gs.bet : (pay[w] || 0);
+      const adjustedLp = Math.floor(lp * dynamicCreditGainPercent / 100);
+      total += adjustedLp;
+      hitLines.push({name: LINE_NAMES[i], type: w});
+      if(pri[w] > pri[best]) best = w;
+    }
+  }
+  return {amount: total, type: best, hitLines};
+}
+
+// ============================================================
+// フラグ決定
+// ============================================================
+function determineFlag(){
+  if(!gs.isInBonus && !gs.isInChanceTime && !gs.isFreezingTime){
+    if(Math.floor(Math.random() * dynamicFreezeDenom) < dynamicFreezeNumerator) return 'FREEZE_BAR';
+  }
+  const mode = gs.isInBonus ? 'BONUS' : gs.isFreezingTime ? 'FREEZE' : gs.isInChanceTime ? 'CHANCE' : 'NORMAL';
+  const table = getCurrentProbTable()[mode];
+
+  const totalWeight = table.reduce((s, e) => s + e.weight, 0);
+  let effectiveTotal = totalWeight;
+  if (totalWeight < 10000) {
+    effectiveTotal = 10000;
+  }
+
+  let r = Math.floor(Math.random() * effectiveTotal);
+  let c = 0;
+
+  for(const e of table){
+    c += e.weight;
+    if(r < c) return e.name;
+  }
+
+  return 'NONE';
+}
+
+// ============================================================
+// エフェクト関連
+// ============================================================
+function stopAllEffects(){
+  const ids = ['effect-chance-red','effect-chance-yellow','effect-bonus-green',
+               'effect-freeze1','effect-freeze2','effect-freeze3','effect-freeze4'];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if(el){ el.style.display = 'none'; el.style.opacity = '0'; }
+  });
+  if(gs){
+    if(gs.effectInterval){ clearInterval(gs.effectInterval); gs.effectInterval = null; }
+    if(gs.effTimer){ clearTimeout(gs.effTimer); gs.effTimer = null; }
+    if(gs.bonusLoopAudio){ gs.bonusLoopAudio.pause(); gs.bonusLoopAudio = null; }
+  }
+  clearFlash();
+}
+
+function startChanceEffect(){
+  stopAllEffects();
+  const red = document.getElementById('effect-chance-red');
+  const yel = document.getElementById('effect-chance-yellow');
+  if(!red || !yel) return;
+
+  red.style.display = 'block';
+  yel.style.display = 'block';
+  red.style.transition = 'opacity 0.4s ease';
+  yel.style.transition = 'opacity 0.4s ease';
+  red.style.opacity = '0';
+  yel.style.opacity = '0';
+
+  let current = 'red';
+
+  function fadeInNext(){
+    if(!gs.isInChanceTime || gs.isInBonus || gs.isFreezingTime){
+      stopAllEffects();
+      return;
+    }
+    if(current === 'red'){
+      red.style.opacity = '0.9';
+      current = 'red_wait';
+    } else if(current === 'yellow'){
+      yel.style.opacity = '0.9';
+      current = 'yellow_wait';
+    }
+    gs.effTimer = setTimeout(() => {
+      if(current === 'red_wait'){
+        red.style.opacity = '0';
+        current = 'yellow';
+        gs.effTimer = setTimeout(fadeInNext, 450);
+      } else if(current === 'yellow_wait'){
+        yel.style.opacity = '0';
+        current = 'red';
+        gs.effTimer = setTimeout(fadeInNext, 450);
+      }
+    }, 400);
+  }
+
+  red.style.opacity = '0.9';
+  current = 'red_wait';
+  gs.effTimer = setTimeout(() => {
+    red.style.opacity = '0';
+    current = 'yellow';
+    gs.effTimer = setTimeout(fadeInNext, 450);
+  }, 400);
+}
+
+function startBonusEffect(){
+  stopAllEffects();
+  const green = document.getElementById('effect-bonus-green');
+  if(!green) return;
+
+  green.style.display = 'block';
+  green.style.transition = 'opacity 0.3s ease';
+  green.style.opacity = '0';
+
+  let visible = false;
+
+  function blink(){
+    if(!gs.isInBonus || gs.isFreezingTime){
+      stopAllEffects();
+      return;
+    }
+    if(visible){
+      green.style.opacity = '0';
+    } else {
+      green.style.opacity = '0.9';
+    }
+    visible = !visible;
+    gs.effectInterval = setTimeout(blink, 350);
+  }
+
+  blink();
+
+  if(!gs.bonusLoopAudio){
+    gs.bonusLoopAudio = new Audio('img/slotlv/bonus.ogg');
+    gs.bonusLoopAudio.loop = true;
+    gs.bonusLoopAudio.volume = masterVolume;
+    gs.bonusLoopAudio.play().catch(()=>{});
+  }
+}
+
+function startFreezeTimeEffect(){
+  stopAllEffects();
+  const ids = ['effect-freeze1','effect-freeze2','effect-freeze3','effect-freeze4'];
+  const els = ids.map(id=>document.getElementById(id));
+  els.forEach(el=>{ if(el){ el.style.display = 'block'; el.style.transition = 'opacity 0.3s ease'; el.style.opacity = '0'; } });
+
+  let idx = 0;
+
+  function showNext(){
+    if(!gs.isFreezingTime){
+      stopAllEffects();
+      return;
+    }
+    if(els[idx]) els[idx].style.opacity = '0.9';
+    gs.effTimer = setTimeout(() => {
+      if(els[idx]) els[idx].style.opacity = '0';
+      idx = (idx + 1) % 4;
+      gs.effTimer = setTimeout(showNext, 300);
+    }, 400);
+  }
+
+  showNext();
+}
+
+// ============================================================
+// スピン・停止
+// ============================================================
+function playSpinStartSE() {
+  if (!gs.isInBonus && !gs.isFreezingTime) {
+    playSE('spin_start');
+  }
+}
+
+function doSpin(){
+  if(!gs || gs.phase !== 'idle' || gs.reels.left.isSpinning || gs.isFreezing || spinBlocked) return;
+
+  if (gameMode === 'rogue') {
+    if (rogueSpinsLeft <= 0) {
+      showMessage('No spins left! Game Over!', 180);
+      setTimeout(() => gameOver(false), 500);
+      return;
+    }
+    rogueSpinsLeft--;
+
+    if (!choicesAvailable) {
+      rogueNextChoice--;
+      if (rogueNextChoice <= 0) {
+        showChoices();
+      }
+    }
+    updateRogueUI();
+  }
+
+  if(gs.isFreeSpin){ gs.isFreeSpin = false; }
+  else if(!gs.isInBonus && !gs.isFreezingTime){
+    if(gs.credit < gs.bet){ showMessage('Not enough credits!', 120); return; }
+    gs.credit -= gs.bet;
+  }
+  gs.totalSpins++;
+  if(!gs.isInBonus && !gs.isFreezingTime) gs.currentSpins++;
+
+  gs.currentFlag = determineFlag();
+  gs.lockedRowIndex = null;
+
+  playSpinStartSE();
+
+  if(gs.currentFlag === 'FREEZE_BAR' && !gs.isFreezingTime){
+    gs.phase = 'spinning';
+    gs.canStop = false;
+    triggerFreezeEffect();
+    updateUI();
+    return;
+  }
+
+  gs.phase = 'spinning';
+  gs.canStop = false;
+  gs.stopTimer = 45;
+  reelStopBlocked = false;
+  for(const s of ['left','center','right']){
+    const r = gs.reels[s];
+    r.speed = 35;
+    r.isSpinning = true;
+    r.stopped = false;
+    r._sliding = false;
+    r._slideTarget = -1;
+    r._slideIdx = -1;
+  }
+  playSE('spin');
+  updateUI();
+}
+
+function stopReel(side){
+  if(!gs || !gs.canStop) return;
+  if (reelStopBlocked) return;
+
+  const r = gs.reels[side];
+  if(!r.isSpinning || r.stopped || gs.freezeEffectTimer !== null || gs.currentFlag === 'FREEZE_BAR') return;
+
+  const result = calculateSlip(
+    side, r.pos, gs.currentFlag, gs.lockedRowIndex,
+    gs.reels, gs.isInBonus, gs.isInChanceTime, gs.isFreezingTime
+  );
+
+  const baseUnit     = Math.floor(r.pos / SYMBOL_HEIGHT);
+  const targetPosRaw = (baseUnit + result.targetSlip) * SYMBOL_HEIGHT;
+  const targetPos    = targetPosRaw % REEL_FULL_H;
+  gs.lockedRowIndex  = result.lockedRow;
+
+  r.pos = targetPos;
+  r.stopped = true;
+  r.isSpinning = false;
+
+  const baseIdx = (SYMBOL_COUNT - (baseUnit % SYMBOL_COUNT)) % SYMBOL_COUNT;
+  r.lastIdx = (baseIdx - result.targetSlip + SYMBOL_COUNT * 10) % SYMBOL_COUNT;
+
+  playSE('stop');
+  drawAllReels();
+
+  reelStopBlocked = true;
+  setTimeout(() => {
+    reelStopBlocked = false;
+  }, REEL_STOP_DELAY);
+
+  if(gs.reels.left.stopped && gs.reels.center.stopped && gs.reels.right.stopped){
+    spinBlocked = true;
+    setTimeout(() => {
+      spinBlocked = false;
+      checkAllStopped();
+    }, SPIN_READY_DELAY);
+  }
+}
+
+function checkAllStopped(){
+  if(gs.phase !== 'spinning') return;
+
+  gs.canStop = false;
+  gs.phase = 'idle';
+  if(gs.freezeEffectTimer){ clearTimeout(gs.freezeEffectTimer); gs.freezeEffectTimer = null; }
+  gs.isFreezing = false;
+  const res = calculatePayout();
+  gs.payout = res.amount;
+  gs.hitLines = res.hitLines;
+  if(res.amount > 0) gs.credit += res.amount;
+
+  if (res.hitLines && res.hitLines.length > 0 && res.type !== 'NONE') {
+    const bestLines = res.hitLines.filter(line => line.type === res.type);
+    if (bestLines.length > 0) {
+      const reelIndices = {
+        left: gs.reels.left.lastIdx,
+        center: gs.reels.center.lastIdx,
+        right: gs.reels.right.lastIdx
+      };
+      showWinFlash(bestLines, reelIndices);
+    }
+  }
+
+  if(res.type === 'REPLAY'){
+    gs.isFreeSpin = true;
+    playSE('replay');
+    showMessage('Replay!', 120);
+  } else if(res.type === 'FREEZE_BAR'){
+    gs.isInChanceTime = false;
+    gs.isFreezing = false;
+    gs.currentFlag = 'NONE';
+    gs.lockedRowIndex = null;
+    stopAllEffects();
+    startFreezeTime();
+  } else if(res.type === 'BIG' || res.type === 'REG'){
+    gs.isInChanceTime = false;
+    gs.currentFlag = 'NONE';
+    gs.lockedRowIndex = null;
+    stopAllEffects();
+    startBonus(res.type);
+  } else if(res.type === 'CHANCE'){
+    gs.isInChanceTime = true;
+    gs.isInBonus = false;
+    showMessage('Chance Time!', 180);
+    playSE('chance');
+    startChanceEffect();
+  } else if(res.type === 'BELL'){
+    showMessage('Bell!', 90);
+    playSE('bell');
+  } else if(res.type === 'CHERRY'){
+    showMessage('Cherry!', 90);
+    playSE('cherry');
+  }
+  if(gs.isFreezingTime || gs.isInBonus){
+    gs.bonusTotalPay += res.amount;
+    checkBonusEnd();
+  }
+  updateUI();
+  autoSave();
+  if(gs.credit <= 0 && !gs.isFreeSpin && !gs.isInBonus && !gs.isFreezingTime)
+    setTimeout(() => gameOver(false), 800);
+}
+
+// ============================================================
+// フリーズ演出
+// ============================================================
+let freezeEffectAudio = null;
+
+function triggerFreezeEffect(){
+  gs.isFreezing = true;
+  const dark = document.getElementById('freeze-dark');
+  const glass = document.getElementById('freeze-glass');
+  const bg2 = document.getElementById('freeze-bg2');
+  [dark, glass, bg2].forEach(el => { if(el){ el.style.display = 'block'; el.style.transition = ''; el.style.opacity = '0'; } });
+  setTimeout(() => { if(dark){ dark.style.transition = 'opacity 0.5s'; dark.style.opacity = '1'; } }, 10000);
+  setTimeout(() => {
+    if(freezeEffectAudio) freezeEffectAudio.pause();
+    freezeEffectAudio = new Audio('img/slotlv/freeze_effect.ogg');
+    freezeEffectAudio.volume = masterVolume;
+    freezeEffectAudio.play().catch(()=>{});
+  }, 15000);
+  setTimeout(() => { if(glass){ glass.style.transition = 'none'; glass.style.opacity = '1'; } }, 16600);
+  setTimeout(() => { if(bg2){ bg2.style.transition = 'opacity 5.5s ease'; bg2.style.opacity = '1'; } }, 19500);
+  setTimeout(() => { if(glass) glass.style.display = 'none'; if(dark) dark.style.display = 'none'; }, 25500);
+  setTimeout(() => { if(bg2){ bg2.style.transition = 'opacity 2s ease'; bg2.style.opacity = '0'; } }, 31000);
+  gs.freezeEffectTimer = setTimeout(() => {
+    [dark, glass, bg2].forEach(el => { if(el){ el.style.display = 'none'; el.style.opacity = '0'; } });
+    if(freezeEffectAudio){ freezeEffectAudio.pause(); freezeEffectAudio = null; }
+    autoStopFreeze();
+    gs.freezeEffectTimer = null;
+    gs.isFreezing = false;
+  }, 32000);
+}
+
+function autoStopFreeze(){
+  gs.canStop = false;
+  for(const s of ['left','center','right']){
+    const r = gs.reels[s];
+    r.isSpinning = false;
+    r.stopped = false;
+    r._sliding = false;
+    r._slideTarget = -1;
+    r._slideIdx = -1;
+    r.speed = 0;
+  }
+  ['left','center','right'].forEach((side, i) => {
+    setTimeout(() => {
+      initiateFreezeSlideTo(side);
+    }, i * 600);
+  });
+}
+
+function initiateFreezeSlideTo(side){
+  const r = gs.reels[side];
+  if(r.stopped) return;
+
+  const layout = REEL_LAYOUTS[side];
+  const currentPos = r.pos % REEL_FULL_H;
+  const baseUnit   = Math.floor(currentPos / SYMBOL_HEIGHT);
+  const baseIdx    = (SYMBOL_COUNT - (baseUnit % SYMBOL_COUNT)) % SYMBOL_COUNT;
+
+  let targetSlip = 0;
+  for(let s = 0; s < SYMBOL_COUNT; s++){
+    if(layout[(baseIdx - s + 1 + SYMBOL_COUNT * 10) % SYMBOL_COUNT] === 5){
+      targetSlip = s;
+      break;
+    }
+  }
+
+  const targetPos = ((baseUnit + targetSlip) * SYMBOL_HEIGHT) % REEL_FULL_H;
+  const targetIdx = (baseIdx - targetSlip + SYMBOL_COUNT * 10) % SYMBOL_COUNT;
+
+  r._sliding    = true;
+  r._slideTarget = targetPos;
+  r._slideIdx    = targetIdx;
+  r.speed = FREEZE_SLIDE_SPEED;
+}
+
+// ============================================================
+// ボーナス / フリーズタイム
+// ============================================================
+function startBonus(type){
+  gs.isInBonus = true;
+  gs.isFreezingTime = false;
+  gs.bonusType = type;
+  gs.bonusTotalPay = 0;
+  gs.bonusTargetPay = dynamicBonusTarget[type] * gs.bet;
+  gs.isFreezing = false;
+  gs.currentFlag = 'NONE';
+  gs.lockedRowIndex = null;
+  gs.currentSpins = 0;
+  if(type === 'BIG') gs.bigCount++;
+  else gs.regCount++;
+  playSE(type === 'BIG' ? 'big' : 'reg');
+  showMessage(`${type} BONUS! Target: ${gs.bonusTargetPay}`, 300);
+  startBonusEffect();
+}
+
+function startFreezeTime(){
+  gs.isFreezingTime = true;
+  gs.isInBonus = false;
+  gs.bonusTotalPay = 0;
+  gs.bonusTargetPay = dynamicBonusTarget.FREEZE * gs.bet;
+  gs.isFreezing = false;
+  gs.currentFlag = 'NONE';
+  gs.lockedRowIndex = null;
+  gs.currentSpins = 0;
+  if(freezeBGM) freezeBGM.pause();
+  freezeBGM = new Audio('img/slotlv/freezeBGM.ogg');
+  freezeBGM.loop = true;
+  freezeBGM.volume = masterVolume;
+  freezeBGM.play().catch(()=>{});
+  showMessage(`FREEZE TIME! Target: ${gs.bonusTargetPay}`, 300);
+  startFreezeTimeEffect();
+}
+
+function checkBonusEnd(){
+  if(gs.bonusTotalPay < gs.bonusTargetPay) return;
+  gs.isInBonus = gs.isFreezingTime = false;
+  gs.currentSpins = 0;
+  stopAllEffects();
+  if(freezeBGM){ freezeBGM.pause(); freezeBGM = null; }
+  if(freezeEffectAudio){ freezeEffectAudio.pause(); freezeEffectAudio = null; }
+  if(Math.random() * 100 < dynamicChainProb){
+    gs.isInChanceTime = true;
+    showMessage('Entering Chance Time!', 300);
+    playSE('chance');
+    startChanceEffect();
+  } else {
+    gs.isInChanceTime = false;
+    showMessage('Bonus End!', 180);
+  }
+}
+
+// ============================================================
+// BET変更
+// ============================================================
+function changeBet(dir){
+  if(!gs || gs.phase !== 'idle') return;
+  if(gs.isInBonus || gs.isFreezingTime || gs.isInChanceTime || gs.isFreeSpin) return;
+  let newBet = gs.bet;
+  if(dir > 0) newBet = gs.bet >= dynamicMaxBet ? 1 : gs.bet + 1;
+  else newBet = gs.bet <= 1 ? dynamicMaxBet : gs.bet - 1;
+  if (newBet <= dynamicMaxBet) gs.bet = newBet;
+  updateUI();
+}
+
+// ============================================================
+// UI更新
+// ============================================================
+function updateUI(){
+  updateNumberDisplays();
+  updateStatusPanel();
+  document.getElementById('bet-value').textContent = gs.bet;
+  const badge = document.getElementById('state-badge');
+  if(gs.isFreezingTime){ badge.textContent = 'FREEZE TIME'; badge.className = 'state-badge freeze'; }
+  else if(gs.isInBonus){ badge.textContent = `${gs.bonusType} BONUS`; badge.className = 'state-badge bonus'; }
+  else if(gs.isInChanceTime){ badge.textContent = 'CHANCE TIME'; badge.className = 'state-badge chance'; }
+  else{ badge.textContent = 'NORMAL'; badge.className = 'state-badge'; }
+  const gauge = document.getElementById('bonus-gauge');
+  if(gs.isFreezingTime || gs.isInBonus){
+    gauge.classList.add('visible');
+    const ratio = gs.bonusTargetPay > 0 ? Math.min(gs.bonusTotalPay / gs.bonusTargetPay, 1) : 0;
+    document.getElementById('bonus-fill').style.width = (ratio * 100) + '%';
+    document.getElementById('bonus-fill').className = gs.isFreezingTime ? 'fill freeze-fill' : 'fill bonus';
+    document.getElementById('bonus-label').textContent = gs.isFreezingTime ? 'FREEZE TIME' : `${gs.bonusType} BONUS`;
+    document.getElementById('bonus-label').className = gs.isFreezingTime ? 'label freeze-lbl' : 'label bonus';
+    document.getElementById('bonus-value').textContent = `${gs.bonusTotalPay} / ${gs.bonusTargetPay}`;
+  } else {
+    gauge.classList.remove('visible');
+  }
+  const locked = gs.phase !== 'idle' || gs.isInBonus || gs.isFreezingTime || gs.isInChanceTime || gs.isFreeSpin || spinBlocked;
+  document.getElementById('bet-up').disabled = locked;
+  document.getElementById('bet-down').disabled = locked;
+  document.getElementById('spin-btn').disabled = (gs.phase !== 'idle' || gs.isFreezing || spinBlocked);
+}
+
+// ============================================================
+// メッセージ / ゲームループ
+// ============================================================
+function showMessage(msg, frames){
+  gs.messageTimer = frames;
+  const el = document.getElementById('message-overlay');
+  if(el){ el.textContent = msg; el.classList.add('show'); }
+}
+
+function gameLoop(){
+  let needsDraw = false;
+
+  for(const s of ['left','center','right']){
+    const r = gs.reels[s];
+
+    if(r._sliding && r._slideTarget >= 0 && !r.stopped){
+      let dist = r._slideTarget - r.pos;
+      if(dist < 0) dist += REEL_FULL_H;
+
+      if(dist <= r.speed || dist === 0){
+        r.pos       = r._slideTarget;
+        r.lastIdx   = r._slideIdx;
+        r.stopped   = true;
+        r.isSpinning = false;
+        r._sliding  = false;
+        r._slideTarget = -1;
+        r._slideIdx    = -1;
+        r.speed     = 0;
+        playSE('stop');
+        needsDraw = true;
+
+        if(gs.reels.left.stopped && gs.reels.center.stopped && gs.reels.right.stopped){
+          spinBlocked = true;
+          setTimeout(() => {
+            spinBlocked = false;
+            checkAllStopped();
+          }, SPIN_READY_DELAY);
+        }
+      } else {
+        const decelThreshold = SYMBOL_HEIGHT * 1.5;
+        if(dist < decelThreshold){
+          r.speed = Math.max(2, Math.floor(FREEZE_SLIDE_SPEED * (dist / decelThreshold)));
+        }
+        r.pos = (r.pos + r.speed) % REEL_FULL_H;
+        needsDraw = true;
+      }
+      continue;
+    }
+
+    if(r.isSpinning && !r.stopped && !r._sliding){
+      r.pos = (r.pos + r.speed) % REEL_FULL_H;
+      needsDraw = true;
+    }
+  }
+
+  if(needsDraw) drawAllReels();
+
+  if(gs.stopTimer > 0){
+    gs.stopTimer--;
+    if(gs.stopTimer <= 0){ gs.canStop = true; updateUI(); }
+  }
+  if(gs.messageTimer > 0){
+    gs.messageTimer--;
+    if(gs.messageTimer <= 0){
+      const el = document.getElementById('message-overlay');
+      if(el) el.classList.remove('show');
+    }
+  }
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+// ランキング表示
+// ============================================================
+function saveScore(){
+  const key = gameMode === 'rogue' ? 'slotLV_scores_rogue' : 'slotLV_scores_endless';
+  const sc = JSON.parse(localStorage.getItem(key) || '[]');
+  sc.push({score: Math.floor(gs.credit), spins: gs.totalSpins, big: gs.bigCount, reg: gs.regCount, date: new Date().toLocaleDateString()});
+  sc.sort((a,b) => b.score - a.score);
+  localStorage.setItem(key, JSON.stringify(sc.slice(0,10)));
+}
+
+let currentRankingMode = 'endless';
+
+function showRankingList(mode) {
+  currentRankingMode = mode;
+  const key = mode === 'rogue' ? 'slotLV_scores_rogue' : 'slotLV_scores_endless';
+  const sc = JSON.parse(localStorage.getItem(key) || '[]');
+  const c = document.getElementById('ranking-list');
+  if(!sc.length){ c.innerHTML = '<div style="color:#666;padding:20px">No records</div>'; return; }
+  c.innerHTML = sc.map((s,i) => `<div class="ranking-item">
+    <span class="rank">#${i+1}</span><span>${s.date}</span>
+    <span>${s.spins} spins / BIG ${s.big} / REG ${s.reg}</span>
+    <span class="score">${s.score.toLocaleString()}</span></div>`).join('');
+
+  document.getElementById('tab-normal').classList.toggle('active', mode === 'endless');
+  document.getElementById('tab-rogue').classList.toggle('active', mode === 'rogue');
+}
+
+function showRanking(){
+  prevScreen = document.querySelector('.screen.active').id.replace('-screen','');
+  switchScreen('ranking');
+  showRankingList(currentRankingMode);
+}
+
+function clearRanking(){
+  const key = currentRankingMode === 'rogue' ? 'slotLV_scores_rogue' : 'slotLV_scores_endless';
+  if(confirm(`Clear ${currentRankingMode.toUpperCase()} mode rankings?`)){
+    localStorage.removeItem(key);
+    showRankingList(currentRankingMode);
+  }
+}
+
+// ============================================================
+// ゲームモード開始
+// ============================================================
+function startEndlessMode() {
+  gameMode = 'endless';
+
+  if (animationId) cancelAnimationFrame(animationId);
+  if (freezeBGM) freezeBGM.pause();
+  if (freezeEffectAudio) freezeEffectAudio.pause();
+  gs = makeState();
+  stopAllEffects();
+
+  const roguePanel = document.getElementById('rogue-panel');
+  const rogueInfo = document.getElementById('rogue-info');
+  const equipmentPanel = document.getElementById('equipment-panel');
+  if (roguePanel) roguePanel.classList.remove('visible');
+  if (rogueInfo) rogueInfo.classList.remove('visible');
+  if (equipmentPanel) equipmentPanel.style.display = 'none';
+
+  switchScreen('game');
+  drawBackground();
+  drawMain();
+  drawAllReels();
+  updateUI();
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+function startRogueMode() {
+  gameMode = 'rogue';
+
+  // 装備を読み込む
+  loadEquipmentFromLocalStorage();
+
+  // ゲーム状態を作成
+  gs = makeState();
+
+  // セーブデータがあればロード（なければ新規開始）
+  const saved = localStorage.getItem('slotLV_rogue_save');
+  if (saved) {
+    try {
+      const data = JSON.parse(saved);
+      gs.credit = data.credit;
+      gs.bet = data.bet;
+      gs.totalSpins = data.totalSpins;
+      gs.currentSpins = data.currentSpins;
+      gs.bigCount = data.bigCount;
+      gs.regCount = data.regCount;
+      rogueSpinsLeft = data.rogueSpinsLeft;
+      rogueNextChoice = data.rogueNextChoice;
+      cumulativeUpgrades = data.cumulativeUpgrades;
+      dynamicProbs = data.dynamicProbs;
+      dynamicPayBell = data.dynamicPayBell;
+      dynamicPayCherry = data.dynamicPayCherry;
+      dynamicBonusTarget = data.dynamicBonusTarget;
+      dynamicChainProb = data.dynamicChainProb;
+      dynamicFreezeNumerator = data.dynamicFreezeNumerator;
+      dynamicMaxBet = data.dynamicMaxBet;
+    } catch(e) {}
+  } else {
+    // セーブデータがない場合はリセット（装備は保持されている）
+    dynamicProbs = {
+      NORMAL:[
+        {name:'BIG',weight:0},
+        {name:'REG',weight:0},
+        {name:'CHANCE',weight:80},
+        {name:'CHERRY',weight:300},
+        {name:'BELL',weight:1000},
+        {name:'REPLAY',weight:1100},
+        {name:'NONE',weight:0}
+      ],
+      CHANCE:[
+        {name:'BIG',weight:1000},
+        {name:'REG',weight:9000}
+      ],
+      BONUS: [
+        {name:'CHERRY',weight:3000},
+        {name:'BELL',weight:7000}
+      ],
+      FREEZE:[
+        {name:'CHERRY',weight:8000},
+        {name:'BELL',weight:2000}
+      ]
+    };
+    dynamicPayBell = BASE_PAY_BELL;
+    dynamicPayCherry = BASE_PAY_CHERRY;
+    dynamicBonusTarget = {BIG:100, REG:50, FREEZE:500};
+    dynamicChainProb = BASE_CHAIN_PROB;
+    dynamicFreezeNumerator = BASE_FREEZE_NUMERATOR;
+    dynamicMaxBet = BASE_MAX_BET;
+    dynamicCreditGainPercent = 100;
+
+    cumulativeUpgrades = {
+      bellProbBonus: 0,
+      cherryProbBonus: 0,
+      replayProbBonus: 0,
+      chanceProbBonus: 0,
+      freezeNumBonus: 0,
+      payBellBonus: 0,
+      payCherryBonus: 0,
+      bonusTargetBigBonus: 0,
+      bonusTargetRegBonus: 0,
+      bonusTargetFreezeBonus: 0,
+      chainProbBonus: 0,
+      maxBetBonus: 0
+    };
+
+    rogueSpinsLeft = 500;
+    rogueNextChoice = 30;
+  }
+
+  // 装備効果を適用
+  applyEquipmentEffects();
+
+  choicesAvailable = false;
+  currentChoices = [];
+  equipmentPurchasedThisSession = false;
+  spinBlocked = false;
+  reelStopBlocked = false;
+
+  if (animationId) cancelAnimationFrame(animationId);
+  if (freezeBGM) freezeBGM.pause();
+  if (freezeEffectAudio) freezeEffectAudio.pause();
+  stopAllEffects();
+
+  const roguePanel = document.getElementById('rogue-panel');
+  const rogueInfo = document.getElementById('rogue-info');
+  const equipmentPanel = document.getElementById('equipment-panel');
+  if (roguePanel) roguePanel.classList.remove('visible');
+  if (rogueInfo) rogueInfo.classList.add('visible');
+  if (equipmentPanel) equipmentPanel.style.display = 'flex';
+
+  updateRogueUI();
+  updateEquipmentUI();
+
+  switchScreen('game');
+  drawBackground();
+  drawMain();
+  drawAllReels();
+  updateUI();
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+// 画面遷移
+// ============================================================
+function switchScreen(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id + '-screen').classList.add('active');
+}
+
+function showTitle(){
+  if(animationId){ cancelAnimationFrame(animationId); animationId = null; }
+  if(gs && gs.freezeEffectTimer){ clearTimeout(gs.freezeEffectTimer); gs.freezeEffectTimer = null; }
+  ['freeze-dark','freeze-glass','freeze-bg2'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el){ el.style.display = 'none'; el.style.opacity = '0'; }
+  });
+  if(freezeBGM){ freezeBGM.pause(); freezeBGM = null; }
+  if(freezeEffectAudio){ freezeEffectAudio.pause(); freezeEffectAudio = null; }
+  stopAllEffects();
+  switchScreen('title');
+}
+
+function startGame(){
+  startEndlessMode();
+}
+
+function exitGame(){
+  if(!gs || gs.phase === 'spinning') return;
+  // QUIT時にセーブデータを削除
+  if (gameMode === 'rogue') {
+    localStorage.removeItem('slotLV_rogue_save');
+  }
+  gameOver(true);
+}
+
+function gameOver(quit){
+  if(animationId){ cancelAnimationFrame(animationId); animationId = null; }
+  if(gs && gs.freezeEffectTimer){ clearTimeout(gs.freezeEffectTimer); gs.freezeEffectTimer = null; }
+  ['freeze-dark','freeze-glass','freeze-bg2'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el){ el.style.display = 'none'; el.style.opacity = '0'; }
+  });
+  if(freezeBGM){ freezeBGM.pause(); freezeBGM = null; }
+  if(freezeEffectAudio){ freezeEffectAudio.pause(); freezeEffectAudio = null; }
+  stopAllEffects();
+
+  // ランキングにスコアを保存
+  if (gameMode === 'rogue') {
+    localStorage.removeItem('slotLV_rogue_save');
+    saveScore();
+  }
+
+  // GAME OVER画面表示用の値を設定
+  document.getElementById('final-score').textContent = Math.floor(gs.credit).toLocaleString();
+  document.getElementById('r-spins').textContent = gs.totalSpins;
+  document.getElementById('r-big').textContent = gs.bigCount;
+  document.getElementById('r-reg').textContent = gs.regCount;
+  document.getElementById('go-title').textContent = quit ? 'QUIT' : (gs.credit >= 1000 ? 'WIN!' : 'GAME OVER');
+  switchScreen('gameover');
+}
+
+function backToPrev(){ switchScreen(prevScreen); }
+
+// ============================================================
+// 音量スライダー設定 + SEリロード機能
+// ============================================================
+function initVolumeControl() {
+  loadVolumeSetting();
+  const slider = document.getElementById('volume-slider');
+  if (slider) {
+    slider.addEventListener('input', (e) => {
+      setVolume(parseInt(e.target.value));
+    });
+  }
+
+  const volumeControl = document.getElementById('volume-control');
+  if (volumeControl) {
+    volumeControl.addEventListener('click', (e) => {
+      if (e.target === slider) return;
+      reloadSE();
+    });
+  }
+}
+
+// ============================================================
+// フォントサイズ調整
+// ============================================================
+function initFontControl() {
+  const fontDown = document.getElementById('font-down');
+  const fontUp = document.getElementById('font-up');
+  const fontSizeValue = document.getElementById('font-size-value');
+
+  let statusFontSize = 12;
+
+  function updateFontSizes() {
+    document.documentElement.style.setProperty('--status-font-size', statusFontSize + 'px');
+    if (fontSizeValue) {
+      fontSizeValue.textContent = statusFontSize + 'px';
+    }
+  }
+
+  if (fontDown) {
+    fontDown.addEventListener('click', () => {
+      if (statusFontSize > 6) statusFontSize--;
+      updateFontSizes();
+    });
+  }
+
+  if (fontUp) {
+    fontUp.addEventListener('click', () => {
+      if (statusFontSize < 20) statusFontSize++;
+      updateFontSizes();
+    });
+  }
+
+  updateFontSizes();
+}
+
+// ============================================================
+// 装備スロットの削除ボタン処理
+// ============================================================
+function initEquipmentSlots() {
+  for (let i = 0; i < equipmentSlots.length; i++) {
+    const slot = document.getElementById(`equipment-slot-${i}`);
+    const removeBtn = slot.querySelector('.remove-btn');
+    removeBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (equipmentSlots[i]) {
+        unequipItem(i);
+        showMessage(`装備を外しました`, 120);
+      }
+    };
+  }
+}
+
+// ============================================================
+// キーボード
+// ============================================================
+document.addEventListener('keydown', e => {
+  if(!document.getElementById('game-screen').classList.contains('active')) return;
+  if(gs && gs.phase === 'spinning' && gs.canStop && !gs.isFreezing && gs.currentFlag !== 'FREEZE_BAR' && !reelStopBlocked){
+    if(e.key === 'a' || e.key === 'A'){ e.preventDefault(); stopReel('left'); }
+    if(e.key === 's' || e.key === 'S'){ e.preventDefault(); stopReel('center'); }
+    if(e.key === 'd' || e.key === 'D'){ e.preventDefault(); stopReel('right'); }
+  }
+  if(gs && gs.phase === 'idle' && !spinBlocked){
+    if(e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); doSpin(); }
+    if(e.key === 'ArrowUp' || e.key === 'e' || e.key === 'E'){ e.preventDefault(); changeBet(1); }
+    if(e.key === 'ArrowDown' || e.key === 'q' || e.key === 'Q'){ e.preventDefault(); changeBet(-1); }
+  }
+  if(e.key === 'Escape' && gs) exitGame();
+});
+
+// ============================================================
+// 起動
+// ============================================================
+(async function init(){
+  const loadBar  = document.getElementById('load-bar');
+  const loadText = document.getElementById('load-text');
+  const total    = _imgPromises.length;
+  let loaded = 0;
+  await Promise.all(_imgPromises.map(p =>
+    p.then(ok => {
+      loaded++;
+      if(loadBar)  loadBar.style.width = (loaded / total * 100) + '%';
+      if(loadText) loadText.textContent = `Loading... ${loaded} / ${total}`;
+    })
+  ));
+  const ls = document.getElementById('loading-screen');
+  if(ls) ls.style.display = 'none';
+
+  loadEquipmentFromLocalStorage();
+  updateDynamicValues();
+
+  preloadSE();
+  initVolumeControl();
+  initFontControl();
+  initEquipmentSlots();
+  switchScreen('title');
+})();
+</script>
+</body>
+</html>
